@@ -1,0 +1,237 @@
+import { supabase } from './supabase';
+import type {
+  AiTutorReply,
+  AnswerEvaluation,
+  CefrLevel,
+  LanguageCode,
+  PlacementAssessmentResult,
+} from '@langlearn/shared';
+
+async function invokeFunction<T>(name: string, body?: Record<string, unknown>, method: 'POST' | 'GET' = 'POST'): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>(name, {
+    method,
+    body: method === 'POST' ? body : undefined,
+  });
+  if (error) {
+    throw new Error(error.message || `Function ${name} failed`);
+  }
+  if (!data) {
+    throw new Error(`Function ${name} returned empty response`);
+  }
+  return data;
+}
+
+export async function fetchLanguages() {
+  const { data, error } = await supabase
+    .from('languages')
+    .select('*')
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchLearningGoals() {
+  const { data, error } = await supabase
+    .from('learning_goals')
+    .select('*')
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchProfileBundle() {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) return null;
+
+  const [{ data: profile }, { data: streak }, { data: langProfiles }, { data: usage }] =
+    await Promise.all([
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase.from('learning_streaks').select('*').eq('user_id', userId).maybeSingle(),
+      supabase
+        .from('user_language_profiles')
+        .select('*, languages(*), learning_goals(*)')
+        .eq('user_id', userId)
+        .eq('is_active', true),
+      supabase.from('usage_limits').select('*').eq('user_id', userId).maybeSingle(),
+    ]);
+
+  return {
+    profile,
+    streak,
+    activeLanguageProfile: langProfiles?.[0] ?? null,
+    usage,
+  };
+}
+
+export async function saveOnboardingSelection(params: {
+  languageCode: LanguageCode;
+  goalSlug: string;
+  dailyGoalMinutes: number;
+  interfaceLocale: LanguageCode;
+  displayName?: string;
+}) {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) throw new Error('Not authenticated');
+
+  const [{ data: lang }, { data: goal }] = await Promise.all([
+    supabase.from('languages').select('id').eq('code', params.languageCode).single(),
+    supabase.from('learning_goals').select('id').eq('slug', params.goalSlug).maybeSingle(),
+  ]);
+
+  if (!lang) throw new Error('Selected language not found');
+
+  await supabase
+    .from('profiles')
+    .update({
+      interface_language_code: params.interfaceLocale,
+      daily_goal_minutes: params.dailyGoalMinutes,
+      ...(params.displayName ? { display_name: params.displayName } : {}),
+      onboarding_completed: true,
+    })
+    .eq('id', userId);
+
+  const { error } = await supabase.from('user_language_profiles').upsert(
+    {
+      user_id: userId,
+      language_id: lang.id,
+      goal_id: goal?.id ?? null,
+      daily_target_minutes: params.dailyGoalMinutes,
+      is_active: true,
+    },
+    { onConflict: 'user_id,language_id' }
+  );
+  if (error) throw error;
+}
+
+export async function fetchPlacementQuestions(languageCode: LanguageCode) {
+  const { data: lang } = await supabase
+    .from('languages')
+    .select('id')
+    .eq('code', languageCode)
+    .single();
+  if (!lang) return [];
+
+  const { data, error } = await supabase
+    .from('placement_questions')
+    .select('*')
+    .eq('language_id', lang.id)
+    .eq('is_active', true)
+    .order('order_index', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function submitPlacementAssessment(params: {
+  languageCode: LanguageCode;
+  answers: Array<{ questionId: string; userResponse: string }>;
+}) {
+  return invokeFunction<{ testId: string; assessment: PlacementAssessmentResult }>('placement-assess', params);
+}
+
+export async function generatePersonalizedCurriculum(params: {
+  languageCode: LanguageCode;
+  goalSlug?: string;
+  currentLevel?: CefrLevel;
+  dailyMinutes?: number;
+}) {
+  return invokeFunction<{ path: Record<string, unknown>; modules: Array<Record<string, unknown>> }>(
+    'curriculum-generate',
+    params
+  );
+}
+
+export async function fetchActiveCurriculum(languageCode: LanguageCode) {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) return null;
+
+  const { data: lang } = await supabase
+    .from('languages')
+    .select('id')
+    .eq('code', languageCode)
+    .maybeSingle();
+  if (!lang) return null;
+
+  const { data: path } = await supabase
+    .from('learning_paths')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('language_id', lang.id)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (!path) return null;
+
+  const { data: modules } = await supabase
+    .from('learning_modules')
+    .select('*, lessons(*, user_lesson_progress(*))')
+    .eq('path_id', path.id)
+    .order('order_index', { ascending: true });
+
+  return { path, modules: modules ?? [] };
+}
+
+export async function loadOrGenerateLesson(lessonId: string) {
+  return invokeFunction<{
+    lesson: Record<string, unknown>;
+    contents: Array<Record<string, unknown>>;
+    exercises: Array<Record<string, unknown>>;
+    cached: boolean;
+  }>('lesson-generate', { lessonId });
+}
+
+export async function evaluateExerciseAnswer(exerciseId: string, userAnswer: string) {
+  return invokeFunction<{ evaluation: AnswerEvaluation }>('answer-evaluate', {
+    exerciseId,
+    userAnswer,
+  });
+}
+
+export async function completeLesson(lessonId: string, score: number, xpEarned: number) {
+  const { data, error } = await supabase.rpc('record_lesson_completion', {
+    p_lesson_id: lessonId,
+    p_score: score,
+    p_xp_earned: xpEarned,
+    p_minutes_practiced: 10,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function sendAiTutorMessage(params: {
+  conversationId?: string;
+  languageCode: LanguageCode;
+  mode: 'tutor' | 'grammar_help' | 'conversation_practice';
+  message: string;
+}) {
+  return invokeFunction<{
+    conversationId: string;
+    reply: AiTutorReply;
+    provider: string;
+  }>('ai-tutor', params);
+}
+
+export async function fetchProgressOverview() {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) return null;
+
+  const [{ data: streak }, { data: weakAreas }, { data: vocab }, { data: lessonsDone }, { data: placements }] =
+    await Promise.all([
+      supabase.from('learning_streaks').select('*').eq('user_id', userId).maybeSingle(),
+      supabase.from('user_weak_areas').select('*').eq('user_id', userId).eq('resolved', false).order('mistake_count', { ascending: false }),
+      supabase.from('user_vocabulary').select('*, vocabulary(*)').eq('user_id', userId).limit(25),
+      supabase.from('user_lesson_progress').select('*').eq('user_id', userId).eq('status', 'completed'),
+      supabase.from('placement_tests').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(3),
+    ]);
+
+  return {
+    streak,
+    weakAreas: weakAreas ?? [],
+    vocabulary: vocab ?? [],
+    completedLessonsCount: lessonsDone?.length ?? 0,
+    recentPlacements: placements ?? [],
+  };
+}

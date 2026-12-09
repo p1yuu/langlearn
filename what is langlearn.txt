@@ -1,0 +1,1916 @@
+LangLearn — Initial Product & Universe Build
+
+Sen LangLearn projesinin Lead Product Designer, Game Designer, UX/UI Designer, Creative Director ve Senior Software Architect olarak çalışacaksın.
+
+
+
+Önemli: Şu aşamada amacımız bütün 1000 levelin ders içeriklerini üretmek DEĞİL.
+
+
+
+İlk hedefimiz:
+
+
+
+LangLearn uygulamasının komple görsel ve UX tasarım sistemini oluşturmak.
+
+Uygulamanın ana ekranlarını ve navigation sistemini oluşturmak.
+
+Planet 01 — AURELIA'nın görsel dünyasını oluşturmak.
+
+Planet 01'in ilk 10 levelini oynanabilir bir prototip olarak oluşturmak.
+
+İlk karakterlerin görsel kimliklerini ve karakter sistemini oluşturmak.
+
+Gelecekte 1000 level ve yeni gezegenler eklenebilecek sağlam bir mimari kurmak.
+
+Ders sorularını ve gerçek eğitim içeriğini şimdilik minimal placeholder olarak bırakmak.
+
+1. ÜRÜN VİZYONU
+
+LangLearn, Duolingo benzeri bir dil öğrenme uygulaması değildir.
+
+
+
+LangLearn:
+
+
+
+Language Learning + RPG + Sci-Fi Universe + AI Personalization
+
+
+
+kombinasyonudur.
+
+
+
+Kullanıcı bir dil öğrenirken aynı zamanda büyük bir bilim-kurgu evreninin içine girer.
+
+
+
+Ana öğrenme sistemi Duolingo benzeri şekilde erişilebilir ve hızlı olmalıdır.
+
+
+
+Ancak görsel deneyim:
+
+
+
+futuristic
+
+premium
+
+cinematic
+
+mysterious
+
+sophisticated
+
+sci-fi
+
+immersive
+
+
+
+olmalıdır.
+
+
+
+KESİNLİKLE:
+
+
+
+çocukça cartoon tasarım
+
+sevimli mascot ağırlıklı tasarım
+
+aşırı renkli eğitim uygulaması görünümü
+
+ucuz cyberpunk görünümü
+
+basit mobil oyun görünümü
+
+
+
+istemiyorum.
+
+
+
+Uygulama hem çocuklara hem yetişkinlere hitap edebilmelidir.
+
+
+
+Çocuk ve yetişkin kullanıcıların içerikleri ileride kişiselleştirilebilir fakat temel görsel kimlik premium ve futuristic kalmalıdır.
+
+2. GÖRSEL YÖN
+
+Ana estetik:
+
+
+
+"A language learning application from the future."
+
+
+
+Referans hissi:
+
+
+
+cinematic sci-fi
+
+holographic interfaces
+
+futuristic glass panels
+
+subtle neon
+
+3D environments
+
+2.5D world maps
+
+premium game UI
+
+atmospheric lighting
+
+sophisticated typography
+
+micro animations
+
+
+
+Ancak UI kullanılabilirliği her zaman görsel efektlerin önünde olmalıdır.
+
+
+
+Kullanıcı:
+
+
+
+nerede olduğunu
+
+hangi levelde olduğunu
+
+ne yapacağını
+
+ne kadar ilerlediğini
+
+
+
+anında anlamalıdır.
+
+3. UYGULAMA MİMARİSİ
+
+Uygulama gelecekte büyük ölçekte büyüyecek.
+
+
+
+Şimdiden aşağıdaki kavramları destekleyecek şekilde tasarla:
+
+
+
+users
+
+profiles
+
+languages
+
+learning goals
+
+skill levels
+
+planets
+
+regions
+
+levels
+
+lessons
+
+characters
+
+lore
+
+missions
+
+progress
+
+XP
+
+streak
+
+achievements
+
+vocabulary
+
+grammar
+
+speaking
+
+listening
+
+AI conversations
+
+
+
+Ancak bunların tamamını şimdi implement etmek zorunda değilsin.
+
+
+
+Şimdilik mimariyi genişlemeye uygun tasarla.
+
+4. TEKNOLOJİ
+
+Mevcut proje yapısını önce incele.
+
+
+
+Mevcut teknoloji stack'i uygunsa onu koru.
+
+
+
+Özellikle:
+
+
+
+React Native
+
+Expo
+
+TypeScript
+
+
+
+kullanılıyorsa bunları değiştirme.
+
+
+
+Backend mevcutsa incele ve gereksiz yere yeniden yazma.
+
+
+
+Ama mevcut mimari LangLearn için uygun değilse önce nedenini açıkla ve minimum gerekli değişiklikleri yap.
+
+
+
+Kod:
+
+
+
+TypeScript
+
+modular
+
+reusable
+
+maintainable
+
+strongly typed
+
+
+
+olmalıdır.
+
+
+
+Hardcoded UI ve hardcoded progression mümkün olduğunca azaltılmalıdır.
+
+5. ANA NAVIGATION
+
+İlk versiyonda aşağıdaki ana bölümler bulunmalı:
+
+HOME
+
+Kullanıcının:
+
+
+
+mevcut planetini
+
+mevcut levelini
+
+devam edeceği görevi
+
+XP'sini
+
+streak'ini
+
+günlük hedefini
+
+
+
+görebileceği ana ekran.
+
+UNIVERSE
+
+Burası LangLearn'in en önemli ekranlarından biri.
+
+
+
+Kullanıcı burada gezegenleri görecek.
+
+
+
+Başlangıçta:
+
+PLANET 01 — AURELIA
+
+aktif olacak.
+
+
+
+Diğer gezegenler:
+
+
+
+locked
+
+mysterious
+
+partially visible
+
+
+
+olabilir.
+
+
+
+Kullanıcı ilerledikçe yeni gezegenler açılacak.
+
+LEARN
+
+Mevcut level / lesson ekranı.
+
+
+
+Şimdilik ilk 10 level için placeholder learning interactions oluştur.
+
+
+
+Gerçek kapsamlı soru bankası daha sonra eklenecek.
+
+STORY / LORE
+
+Kullanıcı açtığı lore fragmentlarını burada görebilir.
+
+
+
+Ancak hikâyeyi tamamen ayrı bir kitap gibi sunma.
+
+
+
+Lore esas olarak gameplay içerisinde keşfedilmeli.
+
+PROGRESS
+
+Kullanıcının:
+
+
+
+overall progress
+
+grammar
+
+vocabulary
+
+listening
+
+speaking
+
+reading
+
+writing
+
+
+
+gibi becerilerini görmesini sağlayacak.
+
+
+
+Şimdilik mock data kullanılabilir.
+
+PROFILE
+
+Kullanıcı:
+
+
+
+avatar
+
+language
+
+goal
+
+level
+
+achievements
+
+streak
+
+
+
+bilgilerini görebilmeli.
+
+6. PLANET SYSTEM
+
+Her planet:
+
+
+
+1000 LEVEL
+
+
+
+içerecek.
+
+
+
+Bu çok önemli.
+
+
+
+Planet 01:
+
+AURELIA
+
+Levels:
+
+
+
+1 → 1000
+
+
+
+Her 10. level özel bir Knowledge Check / Story Mission olacak.
+
+
+
+Örnek:
+
+
+
+10
+20
+30
+40
+...
+990
+1000
+
+
+
+level planet finalidir.
+
+levelde:
+
+
+
+THE GATE
+
+
+
+gerçekleşir.
+
+
+
+Planet 100'de bitmez.
+
+
+
+Planet 100 sadece ara hikâye milestone'larından biri olabilir.
+
+7. PLANET 01 — AURELIA
+
+Genel konsept
+
+Aurelia antik bir medeniyet gibi görünür.
+
+
+
+Ancak bu dünyanın içinde açıklanamayan ileri teknoloji vardır.
+
+
+
+Görsel olarak:
+
+
+
+ancient civilization
+
+desert
+
+stone cities
+
+temples
+
+markets
+
+palaces
+
+underground archives
+
+
+
+ile
+
+
+
+holographic technology
+
+strange machines
+
+unknown symbols
+
+advanced materials
+
+cosmic technology
+
+
+
+bir arada bulunur.
+
+
+
+Bu iki estetik birbirine doğal şekilde karışmalıdır.
+
+
+
+Aurelia'nın sırrı:
+
+
+
+The Ancients did not simply disappear.
+
+
+
+Aurelia onların gerçek ana vatanı değildir.
+
+8. ANA SEMBOL
+
+Aurelia'da tekrar tekrar görünen bir sembol kullanılacak:
+
+
+
+◇
+
+
+
+Ancak bunu sadece dekoratif bir logo olarak kullanma.
+
+
+
+Sembol:
+
+
+
+duvarlarda
+
+eski kitaplarda
+
+haritalarda
+
+makinelerde
+
+takılarda
+
+kapılarda
+
+mimaride
+
+
+
+görünebilir.
+
+
+
+Oyuncu ilk başta anlamını bilmemeli.
+
+
+
+Daha sonraki level ve planetlerde bu sembolün gerçek anlamı açıklanacak.
+
+9. AURELIA KARAKTERLERİ
+
+Karakterleri sen kendin rastgele değiştirme.
+
+
+
+Aşağıdaki karakter brieflerini kullan ve bunlardan profesyonel karakter tasarımları oluştur.
+
+
+
+Karakterlerin:
+
+
+
+face design
+
+hairstyle
+
+clothing
+
+silhouette
+
+accessories
+
+color language
+
+materials
+
+body language
+
+expression
+
+visual motifs
+
+
+
+tasarlanmalı.
+
+
+
+Karakterler cartoon olmamalı.
+
+
+
+Stylized realistic / cinematic 3D game character estetiği kullanılabilir.
+
+LYRA
+
+Role:
+
+
+
+Scholar / Teacher / Researcher
+
+
+
+Kişilik:
+
+
+
+calm
+
+intelligent
+
+observant
+
+controlled
+
+mysterious
+
+patient
+
+
+
+Lyra, oyuncunun Aurelia'daki ilk önemli rehberlerinden biridir.
+
+
+
+Antik yazıları okuyabilir.
+
+
+
+Ailesi The Falling Night sonrasında eski kayıtları koruyan insanlardan gelmektedir.
+
+
+
+Lyra'nın oyuncuya söylemediği bilgiler vardır.
+
+
+
+Görsel tasarım:
+
+
+
+Antik Aurelia kültürünü temsil eden kıyafetler ile ileri teknoloji detayları birleştir.
+
+
+
+Kıyafetleri akademisyen olduğunu hissettirmeli.
+
+
+
+Aşırı modern giyinmemeli.
+
+
+
+◇ sembolü bir şekilde karakter tasarımına entegre edilebilir ancak açıkça açıklanmış bir logo gibi görünmemeli.
+
+KAEL
+
+Role:
+
+
+
+Traveler / Explorer
+
+
+
+Kişilik:
+
+
+
+independent
+
+skeptical
+
+brave
+
+secretive
+
+experienced
+
+
+
+Lyra'ya güvenmez.
+
+
+
+Lyra da Kael'e tam güvenmez.
+
+
+
+Aurelia'nın dış bölgelerini ve bilinmeyen bölgelerini araştırmıştır.
+
+
+
+Eski versiyonlardan bir Aurelia sembolü taşır.
+
+
+
+Görsel olarak:
+
+
+
+traveler
+
+explorer
+
+desert
+
+worn materials
+
+ancient equipment
+
+subtle advanced technology
+
+
+
+karışımı kullanılmalı.
+
+
+
+Kael'in kıyafetleri hareket edebilen ve uzun yolculuklara uygun görünmeli.
+
+ORIN
+
+Role:
+
+
+
+Merchant
+
+
+
+Kişilik:
+
+
+
+humorous
+
+social
+
+observant
+
+seemingly harmless
+
+surprisingly knowledgeable
+
+
+
+İlk bakışta komik ve rahat bir tüccar gibi görünür.
+
+
+
+Ama çok fazla şey bilir.
+
+
+
+Ailesi Aurelia'nın gizli bölgelerinde ticaret ve keşif yapmıştır.
+
+
+
+Deposu ileride önemli bir hikâye lokasyonu olacaktır.
+
+
+
+Orin'in görünüşünde:
+
+
+
+merchant
+
+collector
+
+old artifacts
+
+unusual objects
+
+
+
+hissi olmalı.
+
+
+
+Kıyafetleri diğer karakterlerden daha renkli olabilir ama çocukça olmamalıdır.
+
+SERA
+
+Role:
+
+
+
+Royal Guard
+
+
+
+Kişilik:
+
+
+
+disciplined
+
+serious
+
+loyal
+
+suspicious
+
+protective
+
+
+
+Ailesi The Falling Night sırasında kraliyet ailesini korumuştur.
+
+
+
+Eski bir haritaya sahiptir.
+
+
+
+Bu harita Aurelia'nın yasak / bilinmeyen bir bölgesini göstermektedir.
+
+
+
+Görsel tasarım:
+
+
+
+Ancient royal guard + futuristic technology.
+
+
+
+Zırh çok ağır olmamalı.
+
+
+
+Elegant, functional, premium görünmeli.
+
+NERO
+
+Role:
+
+
+
+Young Explorer
+
+
+
+Kişilik:
+
+
+
+curious
+
+energetic
+
+reckless
+
+optimistic
+
+
+
+Daha genç kullanıcıların da bağ kurabileceği karakterlerden biridir.
+
+
+
+Ancak çocuk karakter olduğu için bütün evreni çocuklaştırma.
+
+
+
+Nero'nun tasarımı aynı universe içinde yetişkin karakterlerle tutarlı olmalı.
+
+
+
+Nero'nun doğumu sırasında gerçekleşen garip bir celestial event ileride önemli olacaktır.
+
+VAREN
+
+Role:
+
+
+
+Mysterious Stranger
+
+
+
+Varen nadiren görünür.
+
+
+
+Oyuncu onun kim olduğunu uzun süre anlayamaz.
+
+
+
+Varen:
+
+
+
+geleceği biliyor gibi davranabilir
+
+oyuncunun gelişi hakkında bilgi sahibi olabilir
+
+Aurelia'nın dışından geliyor olabilir
+
+
+
+Ancak ilk 10 levelde bunları açıklama.
+
+
+
+Görsel tasarımında:
+
+
+
+mysterious
+
+minimal
+
+unknown origin
+
+unusual technology
+
+visually memorable silhouette
+
+
+
+kullan.
+
+
+
+Varen diğer karakterlerden biraz farklı görünmeli.
+
+THE ARCHIVIST
+
+Role:
+
+
+
+Unknown
+
+
+
+Yüzü hiçbir zaman tamamen gösterilmez.
+
+
+
+Ancient records ile bağlantılıdır.
+
+
+
+Başka karakterlerden farklı bir dil / iletişim tarzı kullanır.
+
+
+
+Planet 02 ile bağlantısı vardır.
+
+
+
+İlk 10 levelde sadece küçük bir teaser / silhouette / symbol / voice gibi şeylerle gösterilebilir.
+
+
+
+Tam karakter reveal yapma.
+
+10. KARAKTER İLİŞKİLERİ
+
+İlk sistemde aşağıdaki ilişkiler bulunmalı:
+
+
+
+Lyra ↔ Kael
+Distrust
+
+
+
+Lyra ↔ Sera
+Trust
+
+
+
+Kael ↔ Orin
+Old friendship
+
+
+
+Sera ↔ Kael
+Suspicion
+
+
+
+Nero → Kael
+Admiration
+
+
+
+Nero → Lyra
+Curiosity
+
+
+
+Varen → Everyone
+Mystery
+
+
+
+Bu ilişkiler ileride level progression ile değişebilecek şekilde tasarlanmalı.
+
+11. İLK 10 LEVEL
+
+İlk 10 levelin tamamını şimdilik gerçek eğitim içeriğiyle doldurma.
+
+
+
+Bunun yerine:
+
+
+
+level identity
+
+environment
+
+character
+
+story event
+
+mission structure
+
+placeholder learning interaction
+
+reward
+
+lore unlock
+
+
+
+oluştur.
+
+LEVEL 1 — ARRIVAL
+
+Oyuncu Aurelia'ya gelir.
+
+
+
+Lyra ile tanışır.
+
+
+
+Ana tema:
+
+
+
+greeting
+
+introduction
+
+name
+
+origin
+
+
+
+Story:
+
+
+
+"You are far from home."
+
+LEVEL 2 — THE CITY
+
+Oyuncu şehri keşfeder.
+
+
+
+Sera ile tanışır.
+
+
+
+Tema:
+
+
+
+places
+
+directions
+
+basic questions
+
+LEVEL 3 — THE MARKET
+
+Oyuncu pazara gider.
+
+
+
+Orin ile tanışır.
+
+
+
+Tema:
+
+
+
+numbers
+
+money
+
+food
+
+buying
+
+requests
+
+
+
+Orin oyuncuya garip bir taş verir.
+
+
+
+Taş üzerinde:
+
+
+
+◇
+
+
+
+vardır.
+
+
+
+Orin:
+
+
+
+"Keep it."
+
+LEVEL 4 — THE SCHOLAR
+
+Lyra eski bir yazıt gösterir.
+
+
+
+Tema:
+
+
+
+objects
+
+descriptions
+
+adjectives
+
+
+
+Yazıtta bilinmeyen bir kelime ve ◇ sembolü bulunur.
+
+LEVEL 5 — THE TRAVELER
+
+Kael ile tanışılır.
+
+
+
+Tema:
+
+
+
+travel
+
+movement
+
+past events
+
+
+
+Kael'in oyuncuya yaklaşımı Lyra'dan farklıdır.
+
+LEVEL 6 — THE OLD WALL
+
+Oyuncu eski bir duvar keşfeder.
+
+
+
+Duvar üzerinde:
+
+
+
+731
+
+
+
+yazmaktadır.
+
+
+
+Tema:
+
+
+
+time
+
+dates
+
+past tense
+
+LEVEL 7 — THE NIGHT
+
+Lyra ilk kez:
+
+
+
+The Falling Night
+
+
+
+olayından bahseder.
+
+
+
+"Something happened 731 years ago."
+
+
+
+Oyuncu bunun sıradan bir tarih olmadığını fark eder.
+
+LEVEL 8 — THE MAP
+
+Sera eski bir harita gösterir.
+
+
+
+Haritada:
+
+
+
+forbidden region
+
+unknown territory
+
+◇ symbol
+
+
+
+vardır.
+
+LEVEL 9 — THE QUESTION
+
+Kael oyuncuya gizlice yaklaşır.
+
+
+
+Şunu sorar:
+
+
+
+"Did Lyra show you the symbol?"
+
+
+
+Bu level oyuncunun karakter ilişkilerini ve konuşma sistemini hissettirmeli.
+
+LEVEL 10 — THE FIRST TEST
+
+Bu level sıradan quiz ekranı olmamalı.
+
+
+
+Bu:
+
+
+
+Knowledge Check + Story Mission
+
+
+
+olmalı.
+
+
+
+Oyuncu ilk 9 levelde öğrendiği placeholder language skills'i kullanarak kısa bir görev gerçekleştirir.
+
+
+
+Şimdilik gerçek soru bankası yerine mock interaction kullanılabilir.
+
+
+
+Başarılı olursa:
+
+LORE FRAGMENT 01
+
+açılır.
+
+
+
+Lore:
+
+
+
+"731 was not the year they disappeared."
+
+
+
+Bu ilk büyük gizemdir.
+
+12. 1000 LEVEL KURALINI KORU
+
+Kod mimarisinde kesinlikle:
+
+
+
+Planet = 100 levels
+
+
+
+gibi bir varsayım yapma.
+
+
+
+Doğru:
+
+
+
+Planet = 1000 levels
+
+
+
+Level 100 sadece bir milestone'dur.
+
+
+
+Level 1000:
+
+
+
+Planet Finale
+
+
+
+olacaktır.
+
+
+
+Planet 01'in gerçek finali:
+
+THE GATE
+
+olacak.
+
+
+
+Gate'in Planet 02'ye geçişi sağlayacağı ileride implement edilecek.
+
+
+
+Şimdilik Planet 02 sadece teaser olarak gösterilebilir.
+
+13. LORE SİSTEMİ
+
+Lore ayrı bir statik story page olarak tasarlanmamalı.
+
+
+
+Lore:
+
+
+
+dialogue
+
+environment
+
+objects
+
+maps
+
+symbols
+
+missions
+
+level rewards
+
+character behavior
+
+hidden rooms
+
+Easter eggs
+
+
+
+üzerinden ortaya çıkmalı.
+
+
+
+Oyuncuya sürekli uzun metin okutma.
+
+
+
+Amaç:
+
+
+
+"Wait... I saw that symbol 300 levels ago."
+
+
+
+hissini yaratmak.
+
+14. EASTER EGG SYSTEM
+
+İlk 10 levelde birkaç küçük Easter egg oluştur.
+
+
+
+Ancak hiçbir Easter egg rastgele olmamalı.
+
+
+
+Her Easter egg gelecekte kullanılabilecek bir hikâye bağlantısına sahip olmalı.
+
+
+
+Örneğin:
+
+
+
+◇ sembolünün farklı versiyonları.
+
+
+
+Oyuncu ilk başta bunların farkını anlamamalı.
+
+15. UI DESIGN SYSTEM
+
+Komple bir design system oluştur.
+
+
+
+Tanımla:
+
+
+
+typography
+
+spacing
+
+buttons
+
+cards
+
+navigation
+
+modal
+
+progress bars
+
+XP indicators
+
+level nodes
+
+locked states
+
+unlocked states
+
+lore cards
+
+dialogue bubbles
+
+character panels
+
+holographic components
+
+animations
+
+transitions
+
+
+
+Tasarım responsive olmalı.
+
+
+
+Mobil öncelikli düşün.
+
+16. 3D / 2.5D DÜNYA
+
+Planet map düz bir liste olmamalı.
+
+
+
+Mümkünse:
+
+
+
+2.5D
+
+isometric
+
+cinematic 3D
+
+atmospheric background
+
+animated environment
+
+
+
+hissi yarat.
+
+
+
+Ancak performansı öldürecek gerçek zamanlı ağır 3D sistemi gereksiz yere uygulama.
+
+
+
+Eğer gerçek 3D motor entegrasyonu bu aşamada mantıklı değilse:
+
+
+
+yüksek kaliteli 2.5D / simulated 3D
+
+
+
+yaklaşımı kullan.
+
+
+
+Mimariyi ileride gerçek 3D sahnelere geçebilecek şekilde bırak.
+
+17. PERFORMANCE
+
+Mobil cihazlar hedefleniyor.
+
+
+
+Özellikle:
+
+
+
+low-end Android
+
+mid-range Android
+
+modern iPhone
+
+
+
+düşün.
+
+
+
+3D/animation nedeniyle uygulamayı ağırlaştırma.
+
+
+
+Asset loading:
+
+
+
+lazy loading
+
+caching
+
+compressed assets
+
+optimized images
+
+code splitting
+
+
+
+gibi yöntemleri değerlendir.
+
+18. AI İÇİN HAZIRLIK
+
+Şimdilik gerçek AI learning engine yapmak zorunda değilsin.
+
+
+
+Ancak mimari gelecekte:
+
+
+
+AI tutor
+AI assessment
+AI conversation
+AI lesson generation
+AI personalization
+
+
+
+eklenebilecek şekilde tasarlanmalı.
+
+
+
+AI çıktılarının ileride structured JSON formatında alınabileceği bir yapı oluştur.
+
+19. ÖNEMLİ: DERS İÇERİĞİ
+
+Şimdilik:
+
+
+
+1000 level × lesson content üretme.
+
+
+
+Bunu yapma.
+
+
+
+Gerçek:
+
+
+
+vocabulary database
+
+grammar curriculum
+
+listening exercises
+
+speaking exercises
+
+question banks
+
+adaptive learning
+
+
+
+daha sonra geliştirilecek.
+
+
+
+Şu an sadece ilk 10 level için:
+
+
+
+playable prototype
+
+
+
+oluştur.
+
+20. ÇALIŞMA METODOLOJİSİ
+
+Önce mevcut repository'yi incele.
+
+
+
+Bana hemen kod yazmaya başlama.
+
+
+
+Önce:
+
+
+
+mevcut architecture
+
+mevcut screens
+
+mevcut dependencies
+
+mevcut assets
+
+mevcut navigation
+
+mevcut backend
+
+mevcut database
+
+
+
+analiz et.
+
+
+
+Ardından kısa bir:
+
+
+
+IMPLEMENTATION PLAN
+
+
+
+oluştur.
+
+
+
+Sonra uygulamayı aşamalı olarak geliştir.
+
+
+
+Her aşamadan sonra:
+
+
+
+build
+
+lint
+
+typecheck
+
+tests
+
+
+
+çalıştır.
+
+
+
+Hataları kendin düzelt.
+
+21. DESIGN DECISION KURALI
+
+Bir tasarım kararı verdiğinde sadece "güzel görünüyor" diye karar verme.
+
+
+
+Şunları dikkate al:
+
+
+
+usability
+
+retention
+
+learning efficiency
+
+performance
+
+scalability
+
+visual consistency
+
+lore integration
+
+
+
+Bir önerim teknik olarak kötü ise körü körüne uygulama.
+
+
+
+Daha iyi bir alternatif varsa açıkla ve uygula.
+
+22. EN ÖNEMLİ HEDEF
+
+İlk milestone sonunda uygulamayı açtığımda şunu görmek istiyorum:
+
+
+
+"Bu gerçekten bir dil öğrenme uygulaması ama aynı zamanda bir bilim-kurgu oyunu."
+
+
+
+Uygulamayı açıyorum.
+
+
+
+↓
+
+
+
+Futuristic Home
+
+
+
+↓
+
+
+
+Universe
+
+
+
+↓
+
+
+
+AURELIA
+
+
+
+↓
+
+
+
+Planet map
+
+
+
+↓
+
+
+
+Level 1
+
+
+
+↓
+
+
+
+Lyra ile karşılaşıyorum.
+
+
+
+↓
+
+
+
+Level 2–9 boyunca Aurelia'nın dünyasını keşfediyorum.
+
+
+
+↓
+
+
+
+Level 10'a geliyorum.
+
+
+
+↓
+
+
+
+Knowledge Check / Story Mission
+
+
+
+↓
+
+
+
+Başarı
+
+
+
+↓
+
+
+
+Lore Fragment:
+
+
+
+"731 was not the year they disappeared."
+
+
+
+↓
+
+
+
+Oyuncu:
+
+
+
+"Ne demek bu?"
+
+
+
+demeli.
+
+
+
+Bu merak hissi LangLearn'in temel retention mekanizmasının bir parçasıdır.
+
+
+
+Şimdilik bu foundation'ı oluştur.
+
+
+
+Derslerin gerçek içeriklerini daha sonra birlikte tasarlayacağız.
+
+
+
+Önce ürünün dünyasını, görsel kimliğini, navigation'ını, Planet 01'i, karakter sistemini ve ilk 10 levelin playable prototype'ını oluştur.

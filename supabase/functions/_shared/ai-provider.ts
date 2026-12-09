@@ -1,0 +1,647 @@
+import type { z } from 'https://esm.sh/zod@3.24.2';
+import { getServerEnv, type ServerEnv } from './env.ts';
+import { logError, logInfo } from './logger.ts';
+
+export type AiTaskType =
+  | 'placement_assess'
+  | 'curriculum_generate'
+  | 'lesson_generate'
+  | 'answer_evaluate'
+  | 'ai_tutor';
+
+export interface AiCompletionRequest {
+  task: AiTaskType;
+  systemPrompt: string;
+  userPrompt: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AiRawResponse {
+  content: string;
+  provider: string;
+  model: string;
+  tokensUsed: number;
+}
+
+export class AiProviderError extends Error {
+  constructor(
+    public readonly code: 'TIMEOUT' | 'RATE_LIMIT' | 'PROVIDER_ERROR' | 'MALFORMED_RESPONSE' | 'CONFIG_ERROR',
+    message: string,
+    public readonly retryable = false
+  ) {
+    super(message);
+    this.name = 'AiProviderError';
+  }
+}
+
+export interface AiProvider {
+  readonly name: string;
+  readonly model: string;
+  completeJson(req: AiCompletionRequest): Promise<AiRawResponse>;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new AiProviderError('TIMEOUT', `AI provider request timed out after ${timeoutMs}ms`, true);
+    }
+    throw new AiProviderError('PROVIDER_ERROR', err instanceof Error ? err.message : 'Network error', true);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+class OpenAiProvider implements AiProvider {
+  readonly name = 'openai';
+  constructor(private readonly apiKey: string, readonly model: string, private readonly timeoutMs: number) {}
+
+  async completeJson(req: AiCompletionRequest): Promise<AiRawResponse> {
+    const res = await fetchWithTimeout(
+      'https://api.openai.com/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.model,
+          response_format: { type: 'json_object' },
+          temperature: 0.3,
+          messages: [
+            { role: 'system', content: `${req.systemPrompt}\nAlways respond with valid JSON only.` },
+            { role: 'user', content: req.userPrompt },
+          ],
+        }),
+      },
+      this.timeoutMs
+    );
+
+    if (res.status === 429) throw new AiProviderError('RATE_LIMIT', 'OpenAI rate limit exceeded.', true);
+    if (!res.ok) throw new AiProviderError('PROVIDER_ERROR', `OpenAI HTTP ${res.status}`, res.status >= 500);
+
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content || typeof content !== 'string') {
+      throw new AiProviderError('MALFORMED_RESPONSE', 'OpenAI returned empty content.', true);
+    }
+    return {
+      content,
+      provider: this.name,
+      model: this.model,
+      tokensUsed: Number(data?.usage?.total_tokens ?? 0),
+    };
+  }
+}
+
+class AnthropicProvider implements AiProvider {
+  readonly name = 'anthropic';
+  constructor(private readonly apiKey: string, readonly model: string, private readonly timeoutMs: number) {}
+
+  async completeJson(req: AiCompletionRequest): Promise<AiRawResponse> {
+    const res = await fetchWithTimeout(
+      'https://api.anthropic.com/v1/messages',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': this.apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: this.model,
+          max_tokens: 2048,
+          system: `${req.systemPrompt}\nRespond with valid JSON only, without markdown fences.`,
+          messages: [{ role: 'user', content: req.userPrompt }],
+        }),
+      },
+      this.timeoutMs
+    );
+
+    if (res.status === 429) throw new AiProviderError('RATE_LIMIT', 'Anthropic rate limit exceeded.', true);
+    if (!res.ok) throw new AiProviderError('PROVIDER_ERROR', `Anthropic HTTP ${res.status}`, res.status >= 500);
+
+    const data = await res.json();
+    const content = data?.content?.[0]?.text;
+    if (!content || typeof content !== 'string') {
+      throw new AiProviderError('MALFORMED_RESPONSE', 'Anthropic returned empty content.', true);
+    }
+    const tokensUsed = Number(data?.usage?.input_tokens ?? 0) + Number(data?.usage?.output_tokens ?? 0);
+    return { content, provider: this.name, model: this.model, tokensUsed };
+  }
+}
+
+class GeminiProvider implements AiProvider {
+  readonly name = 'gemini';
+  constructor(private readonly apiKey: string, readonly model: string, private readonly timeoutMs: number) {}
+
+  async completeJson(req: AiCompletionRequest): Promise<AiRawResponse> {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: `${req.systemPrompt}\nRespond with valid JSON only.` }] },
+          contents: [{ role: 'user', parts: [{ text: req.userPrompt }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+        }),
+      },
+      this.timeoutMs
+    );
+
+    if (res.status === 429) throw new AiProviderError('RATE_LIMIT', 'Gemini rate limit exceeded.', true);
+    if (!res.ok) throw new AiProviderError('PROVIDER_ERROR', `Gemini HTTP ${res.status}`, res.status >= 500);
+
+    const data = await res.json();
+    const content = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!content || typeof content !== 'string') {
+      throw new AiProviderError('MALFORMED_RESPONSE', 'Gemini returned empty content.', true);
+    }
+    const tokensUsed = Number(data?.usageMetadata?.totalTokenCount ?? 0);
+    return { content, provider: this.name, model: this.model, tokensUsed };
+  }
+}
+
+function scoreToCefr(score: number): 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' {
+  if (score >= 90) return 'C2';
+  if (score >= 78) return 'C1';
+  if (score >= 64) return 'B2';
+  if (score >= 48) return 'B1';
+  if (score >= 30) return 'A2';
+  return 'A1';
+}
+
+class MockAiProvider implements AiProvider {
+  readonly name = 'mock';
+  readonly model = 'mock-v1';
+
+  async completeJson(req: AiCompletionRequest): Promise<AiRawResponse> {
+    const p = req.payload;
+
+    if (req.task === 'placement_assess') {
+      const answers = (p.answers as Array<{
+        questionId: string;
+        skillArea: string;
+        questionType: string;
+        correctAnswer: string;
+        userResponse: string;
+      }>) ?? [];
+
+      const bySkill: Record<string, number[]> = { grammar: [], vocabulary: [], reading: [], writing: [] };
+      const questionEvaluations = answers.map((a) => {
+        const resp = (a.userResponse ?? '').trim();
+        let isCorrect = false;
+        let score = 0;
+        if (a.questionType === 'short_written') {
+          const wordCount = resp.split(/\s+/).filter(Boolean).length;
+          score = wordCount >= 12 ? 82 : wordCount >= 6 ? 65 : wordCount >= 2 ? 40 : 10;
+          isCorrect = score >= 60;
+        } else {
+          isCorrect = resp.toLowerCase() === (a.correctAnswer ?? '').trim().toLowerCase();
+          score = isCorrect ? 100 : 0;
+        }
+        if (bySkill[a.skillArea]) bySkill[a.skillArea].push(score);
+        return {
+          questionId: a.questionId,
+          isCorrect,
+          score,
+          feedback: isCorrect
+            ? 'Accurate response demonstrating solid control.'
+            : `Expected "${a.correctAnswer}". Review this structure in your first module.`,
+        };
+      });
+
+      const avg = (arr: number[]) => (arr.length ? Math.round(arr.reduce((s, n) => s + n, 0) / arr.length) : 50);
+      const skillScores = {
+        grammar: avg(bySkill.grammar),
+        vocabulary: avg(bySkill.vocabulary),
+        reading: avg(bySkill.reading),
+        writing: avg(bySkill.writing),
+      };
+      const overallScore = Math.round(
+        (skillScores.grammar + skillScores.vocabulary + skillScores.reading + skillScores.writing) / 4
+      );
+      const verifiedLevel = scoreToCefr(overallScore);
+
+      const weakEntry = Object.entries(skillScores).sort((a, b) => a[1] - b[1])[0];
+      const strongEntry = Object.entries(skillScores).sort((a, b) => b[1] - a[1])[0];
+
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 240,
+        content: JSON.stringify({
+          estimatedLevel: verifiedLevel,
+          verifiedLevel,
+          overallScore,
+          skillScores,
+          strengths: [`Strongest performance in ${strongEntry[0]} (${strongEntry[1]}%)`],
+          weaknesses: [`Focus needed on ${weakEntry[0]} (${weakEntry[1]}%)`],
+          recommendedDailyMinutes: overallScore < 50 ? 20 : 15,
+          summary: `Verified CEFR ${verifiedLevel} placement (${overallScore}% overall). Your curriculum prioritizes ${weakEntry[0]} while reinforcing ${strongEntry[0]}.`,
+          questionEvaluations,
+        }),
+      };
+    }
+
+    if (req.task === 'curriculum_generate') {
+      const langName = String(p.languageName ?? 'Target Language');
+      const currentLevel = String(p.currentLevel ?? 'A1') as 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+      const goalTitle = String(p.goalTitle ?? 'Daily Conversation');
+      const weaknesses = (p.weaknesses as string[]) ?? ['Core Grammar'];
+
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 320,
+        content: JSON.stringify({
+          pathTitle: `${langName} ${currentLevel} — ${goalTitle} Plan`,
+          pathDescription: `Personalized ${currentLevel} curriculum focused on ${goalTitle.toLowerCase()} and strengthening ${weaknesses.join(', ')}.`,
+          targetLevel: currentLevel,
+          focusAreas: weaknesses.length ? weaknesses.slice(0, 4) : ['Grammar', 'Vocabulary', 'Conversation'],
+          modules: [
+            {
+              title: `Module 1: Core ${currentLevel} Foundations`,
+              objective: `Build essential sentence patterns and high-frequency vocabulary for ${goalTitle.toLowerCase()}.`,
+              levelCode: currentLevel,
+              lessons: [
+                {
+                  title: 'Essential Expressions & Sentence Structure',
+                  objective: 'Form accurate statements and polite questions in everyday contexts.',
+                  lessonType: 'grammar',
+                  estimatedMinutes: 10,
+                },
+                {
+                  title: 'High-Frequency Vocabulary in Context',
+                  objective: 'Recognize and apply 8 core terms in short dialogues.',
+                  lessonType: 'vocabulary',
+                  estimatedMinutes: 8,
+                },
+                {
+                  title: 'Guided Reading & Comprehension',
+                  objective: 'Extract key details from a short real-world passage.',
+                  lessonType: 'reading',
+                  estimatedMinutes: 10,
+                },
+              ],
+            },
+            {
+              title: `Module 2: Active Production & Fluency`,
+              objective: `Practice listening, writing, and speaking around ${goalTitle.toLowerCase()}.`,
+              levelCode: currentLevel,
+              lessons: [
+                {
+                  title: 'Listening & Natural Responses',
+                  objective: 'Understand spoken prompts and choose appropriate replies.',
+                  lessonType: 'listening',
+                  estimatedMinutes: 10,
+                },
+                {
+                  title: 'Structured Writing & Speaking Practice',
+                  objective: 'Produce short, grammatically accurate responses with AI feedback.',
+                  lessonType: 'writing',
+                  estimatedMinutes: 12,
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    }
+
+    if (req.task === 'lesson_generate') {
+      const langCode = String(p.languageCode ?? 'en');
+      const levelCode = String(p.levelCode ?? 'A1');
+      const lessonTitle = String(p.lessonTitle ?? 'Core Communication');
+      const lessonObjective = String(p.lessonObjective ?? 'Practice essential phrases and grammar.');
+
+      const samples: Record<string, {
+        passage: string;
+        translation: string;
+        q1Prompt: string;
+        q1Opts: string[];
+        q1Ans: string;
+        q2Prompt: string;
+        q2Ans: string;
+        vocabTerm: string;
+        vocabTrans: string;
+        vocabEx: string;
+      }> = {
+        de: {
+          passage: 'Guten Morgen! Ich möchte heute einen Termin vereinbaren. Haben Sie um zehn Uhr Zeit?',
+          translation: 'Good morning! I would like to schedule an appointment today. Do you have time at 10 o’clock?',
+          q1Prompt: 'Choose the polite form: "Ich ___ einen Kaffee, bitte."',
+          q1Opts: ['möchte', 'möchtest', 'möchten', 'magst'],
+          q1Ans: 'möchte',
+          q2Prompt: 'Fill in the blank: "Haben Sie heute ___?" (time)',
+          q2Ans: 'Zeit',
+          vocabTerm: 'der Termin',
+          vocabTrans: 'the appointment',
+          vocabEx: 'Der Termin ist um zehn Uhr.',
+        },
+        es: {
+          passage: '¡Buenos días! Quiero practicar español todos los días para hablar con más confianza.',
+          translation: 'Good morning! I want to practice Spanish every day to speak with more confidence.',
+          q1Prompt: 'Choose the correct verb: "Yo ___ aprender español."',
+          q1Opts: ['quiero', 'quiere', 'queremos', 'quieren'],
+          q1Ans: 'quiero',
+          q2Prompt: 'Fill in the blank: "Practico ___ los días." (every)',
+          q2Ans: 'todos',
+          vocabTerm: 'confianza',
+          vocabTrans: 'confidence',
+          vocabEx: 'Hablo con más confianza cada semana.',
+        },
+        fr: {
+          passage: 'Bonjour ! Je voudrais réserver une table pour deux personnes ce soir à dix-neuf heures.',
+          translation: 'Hello! I would like to reserve a table for two people tonight at 7 PM.',
+          q1Prompt: 'Choose the polite form: "Je ___ réserver une table."',
+          q1Opts: ['voudrais', 'voulons', 'voulez', 'veux'],
+          q1Ans: 'voudrais',
+          q2Prompt: 'Fill in the blank: "Une table pour ___ personnes." (two)',
+          q2Ans: 'deux',
+          vocabTerm: 'réserver',
+          vocabTrans: 'to reserve / book',
+          vocabEx: 'Je vais réserver une table maintenant.',
+        },
+        tr: {
+          passage: 'Günaydın! Bugün Türkçe pratik yapmak ve yeni kelimeler öğrenmek istiyorum.',
+          translation: 'Good morning! Today I want to practice Turkish and learn new words.',
+          q1Prompt: 'Doğru fiili seçin: "Ben Türkçe öğrenmek ___."',
+          q1Opts: ['istiyorum', 'istiyorsun', 'istiyor', 'istiyoruz'],
+          q1Ans: 'istiyorum',
+          q2Prompt: 'Boşluğu doldurun: "Bugün yeni ___ öğreniyorum." (words)',
+          q2Ans: 'kelimeler',
+          vocabTerm: 'kelime',
+          vocabTrans: 'word',
+          vocabEx: 'Her gün beş yeni kelime öğreniyorum.',
+        },
+        en: {
+          passage: 'Good morning! I am reviewing my daily schedule before the team meeting at ten.',
+          translation: 'Clear morning routine statement using present continuous.',
+          q1Prompt: 'Choose the correct form: "She ___ reviewing her notes right now."',
+          q1Opts: ['is', 'are', 'am', 'be'],
+          q1Ans: 'is',
+          q2Prompt: 'Fill in the blank: "We have a team ___ at ten." (meeting)',
+          q2Ans: 'meeting',
+          vocabTerm: 'schedule',
+          vocabTrans: 'plan / timetable',
+          vocabEx: 'My morning schedule is well organized.',
+        },
+      };
+
+      const s = samples[langCode] ?? samples.en;
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 380,
+        content: JSON.stringify({
+          title: lessonTitle,
+          objective: lessonObjective,
+          contents: [
+            {
+              contentType: 'explanation',
+              title: `${levelCode} Focus: ${lessonTitle}`,
+              body: `In this ${levelCode} lesson, you will practice core sentence structure, key vocabulary, and short production tasks.`,
+              translation: null,
+            },
+            {
+              contentType: 'reading_passage',
+              title: 'Context Dialogue & Audio Script',
+              body: s.passage,
+              translation: s.translation,
+            },
+          ],
+          exercises: [
+            {
+              skillArea: 'grammar',
+              exerciseType: 'multiple_choice',
+              prompt: s.q1Prompt,
+              instruction: 'Select the grammatically accurate option.',
+              learningObjective: lessonObjective,
+              correctAnswer: s.q1Ans,
+              explanation: `"${s.q1Ans}" matches the subject and polite register in this context.`,
+              difficulty: 2,
+              options: s.q1Opts,
+            },
+            {
+              skillArea: 'vocabulary',
+              exerciseType: 'fill_blank',
+              prompt: s.q2Prompt,
+              instruction: 'Type the missing word.',
+              learningObjective: lessonObjective,
+              correctAnswer: s.q2Ans,
+              explanation: `"${s.q2Ans}" completes the phrase naturally.`,
+              difficulty: 2,
+            },
+            {
+              skillArea: 'reading',
+              exerciseType: 'multiple_choice',
+              prompt: `Based on the passage ("${s.passage}"), what is the speaker's main intent?`,
+              instruction: 'Choose the best comprehension answer.',
+              learningObjective: 'Reading comprehension',
+              correctAnswer: 'Making a clear everyday plan or request',
+              explanation: 'The passage expresses a polite, concrete daily action.',
+              difficulty: 2,
+              options: [
+                'Making a clear everyday plan or request',
+                'Canceling an urgent flight',
+                'Complaining about bad weather',
+                'Asking for directions to a hospital',
+              ],
+            },
+            {
+              skillArea: 'writing',
+              exerciseType: 'writing_prompt',
+              prompt: `Write a short 1-2 sentence response in ${langCode.toUpperCase()} using "${s.vocabTerm}".`,
+              instruction: 'Write your own sentence for AI evaluation.',
+              learningObjective: lessonObjective,
+              correctAnswer: s.vocabEx,
+              explanation: `Example model sentence: "${s.vocabEx}"`,
+              difficulty: 3,
+            },
+          ],
+          vocabulary: [
+            {
+              term: s.vocabTerm,
+              translationEn: s.vocabTrans,
+              partOfSpeech: 'noun/verb',
+              exampleSentence: s.vocabEx,
+              exampleTranslation: s.translation,
+            },
+          ],
+        }),
+      };
+    }
+
+    if (req.task === 'answer_evaluate') {
+      const userAnswer = String(p.userAnswer ?? '').trim();
+      const correctAnswer = String(p.correctAnswer ?? '').trim();
+      const exerciseType = String(p.exerciseType ?? 'multiple_choice');
+      const skillArea = String(p.skillArea ?? 'grammar');
+
+      let isCorrect = false;
+      let score = 0;
+      let errorSeverity: 'none' | 'minor' | 'major' = 'major';
+
+      if (exerciseType === 'writing_prompt' || exerciseType === 'speaking_prompt') {
+        const words = userAnswer.split(/\s+/).filter(Boolean).length;
+        if (words >= 5) {
+          isCorrect = true;
+          score = 88;
+          errorSeverity = 'minor';
+        } else if (words >= 2) {
+          isCorrect = false;
+          score = 55;
+          errorSeverity = 'minor';
+        } else {
+          isCorrect = false;
+          score = 15;
+          errorSeverity = 'major';
+        }
+      } else {
+        const normUser = userAnswer.toLowerCase();
+        const normCorrect = correctAnswer.toLowerCase();
+        if (normUser === normCorrect) {
+          isCorrect = true;
+          score = 100;
+          errorSeverity = 'none';
+        } else if (normUser.length > 0 && (normCorrect.includes(normUser) || normUser.includes(normCorrect))) {
+          isCorrect = false;
+          score = 60;
+          errorSeverity = 'minor';
+        }
+      }
+
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 180,
+        content: JSON.stringify({
+          isCorrect,
+          score,
+          errorSeverity,
+          correctedAnswer: correctAnswer || userAnswer,
+          explanation: isCorrect
+            ? 'Well done! Your answer meets the lesson objective.'
+            : errorSeverity === 'minor'
+              ? `Very close! Check the exact form: "${correctAnswer}".`
+              : `Your answer differs from the target structure ("${correctAnswer}"). Review the grammar rule and try again.`,
+          grammarNotes: isCorrect ? [] : [`Target pattern: ${correctAnswer}`],
+          weakTopicKey: isCorrect ? null : `${skillArea}_core`,
+          weakTopicLabel: isCorrect ? null : `${skillArea.charAt(0).toUpperCase() + skillArea.slice(1)} Accuracy`,
+          encouragement: isCorrect ? 'Great progress!' : 'Keep going — every correction strengthens retention.',
+        }),
+      };
+    }
+
+    // ai_tutor
+    const message = String(p.message ?? '').trim();
+    const levelCode = String(p.levelCode ?? 'A1');
+    const langName = String(p.languageName ?? 'your target language');
+    const mode = String(p.mode ?? 'tutor');
+
+    return {
+      provider: this.name,
+      model: this.model,
+      tokensUsed: 210,
+      content: JSON.stringify({
+        reply:
+          mode === 'conversation_practice'
+            ? `Great effort in ${langName} (${levelCode})! Let's keep practicing: "${message}" is understandable. Try expanding with a time or reason clause.`
+            : `Here is a ${levelCode}-level explanation for your question about ${langName}: Focus on clear word order and subject-verb agreement.`,
+        correctedUserMessage: message.length > 0 && message.length < 8 ? `${message} — try writing a full sentence!` : null,
+        grammarTip: `At ${levelCode}, keep sentences concise (subject + verb + object) before adding connectors.`,
+        vocabularyHighlights: [
+          {
+            term: 'practice',
+            meaning: 'repeated exercise to improve skill',
+            example: 'Daily practice builds lasting fluency.',
+          },
+        ],
+        followUpQuestion: `Can you write one more sentence in ${langName} about what you plan to do tomorrow?`,
+      }),
+    };
+  }
+}
+
+export function createAiProvider(env: ServerEnv = getServerEnv()): AiProvider {
+  if (env.aiProvider === 'openai') {
+    if (!env.openaiApiKey) throw new AiProviderError('CONFIG_ERROR', 'OPENAI_API_KEY is missing.', false);
+    return new OpenAiProvider(env.openaiApiKey, env.aiModel, env.aiTimeoutMs);
+  }
+  if (env.aiProvider === 'anthropic') {
+    if (!env.anthropicApiKey) throw new AiProviderError('CONFIG_ERROR', 'ANTHROPIC_API_KEY is missing.', false);
+    return new AnthropicProvider(env.anthropicApiKey, env.aiModel, env.aiTimeoutMs);
+  }
+  if (env.aiProvider === 'gemini') {
+    if (!env.geminiApiKey) throw new AiProviderError('CONFIG_ERROR', 'GEMINI_API_KEY is missing.', false);
+    return new GeminiProvider(env.geminiApiKey, env.aiModel, env.aiTimeoutMs);
+  }
+  return new MockAiProvider();
+}
+
+function extractJson(raw: string): unknown {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  return JSON.parse(candidate);
+}
+
+export async function runValidatedAiTask<T>(
+  schema: z.ZodType<T>,
+  req: AiCompletionRequest,
+  env: ServerEnv = getServerEnv()
+): Promise<{ data: T; provider: string; model: string; tokensUsed: number }> {
+  const provider = createAiProvider(env);
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= env.aiMaxRetries; attempt++) {
+    try {
+      const raw = await provider.completeJson(req);
+      let parsedJson: unknown;
+      try {
+        parsedJson = extractJson(raw.content);
+      } catch {
+        throw new AiProviderError('MALFORMED_RESPONSE', 'AI provider returned invalid JSON.', true);
+      }
+
+      const validated = schema.safeParse(parsedJson);
+      if (!validated.success) {
+        throw new AiProviderError(
+          'MALFORMED_RESPONSE',
+          `AI response failed schema validation: ${validated.error.issues.map((i) => i.message).join('; ')}`,
+          true
+        );
+      }
+
+      logInfo('ai_task_succeeded', {
+        task: req.task,
+        provider: raw.provider,
+        model: raw.model,
+        tokensUsed: raw.tokensUsed,
+        attempt,
+      });
+
+      return {
+        data: validated.data,
+        provider: raw.provider,
+        model: raw.model,
+        tokensUsed: raw.tokensUsed,
+      };
+    } catch (err) {
+      lastError = err;
+      const retryable = err instanceof AiProviderError ? err.retryable : false;
+      logError('ai_task_attempt_failed', err, { task: req.task, attempt, retryable });
+      if (!retryable || attempt >= env.aiMaxRetries) break;
+    }
+  }
+
+  if (lastError instanceof AiProviderError) throw lastError;
+  throw new AiProviderError('PROVIDER_ERROR', 'AI task failed unexpectedly.', false);
+}

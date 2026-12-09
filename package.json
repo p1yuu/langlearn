@@ -1,0 +1,30 @@
+{
+  "name": "langlearn-v1",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LangLearn V1 — AI-powered multilingual language-learning platform",
+  "workspaces": [
+    "packages/shared",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "dev:mobile": "npm --workspace=apps/mobile run start",
+    "android": "npm --workspace=apps/mobile run android",
+    "ios": "npm --workspace=apps/mobile run ios",
+    "web": "npm --workspace=apps/mobile run web",
+    "supabase:start": "npx supabase start",
+    "supabase:stop": "npx supabase stop",
+    "supabase:reset": "npx supabase db reset",
+    "supabase:status": "npx supabase status",
+    "typecheck": "npm --workspace=packages/shared run typecheck && npm --workspace=apps/mobile run typecheck",
+    "lint": "npm --workspace=apps/mobile run lint",
+    "test:shared": "npm --workspace=packages/shared run test",
+    "test:mobile": "npm --workspace=apps/mobile run test",
+    "test:db": "node scripts/test-db-and-rls.mjs",
+    "test:functions": "node scripts/test-edge-functions.mjs",
+    "test": "npm run test:shared && npm run test:mobile"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

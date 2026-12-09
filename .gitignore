@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Expo / React Native
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+ios/
+android/
+
+# Supabase local
+supabase/.branches
+supabase/.temp
+
+# Logs & OS
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+Thumbs.db
+
+# Coverage & Test outputs
+coverage/
+.jest/
+
+# Heavy Legacy 3D / Blender / Concept Art Binaries (preserved locally on disk, excluded from git)
+3d/langlearn_characters.blend
+3d/langlearn_characters.blend1
+3d/glb/
+3d/renders/
+3d/scripts/__pycache__/
+3d/web/old/
+concept-art/_to_delete/
+concept-art/*.jpg
