@@ -22,6 +22,7 @@ export default function LearnPlanScreen() {
   const { colors } = useTheme();
   const { activeLanguageCode, selectedGoalSlug, dailyGoalMinutes, estimatedLevel } = useAppStore();
   const [regenerating, setRegenerating] = useState(false);
+  const [regenError, setRegenError] = useState<string | null>(null);
 
   const { data: curriculum, isLoading, error, refetch } = useQuery({
     queryKey: ['curriculum', activeLanguageCode],
@@ -30,6 +31,7 @@ export default function LearnPlanScreen() {
 
   const handleRegenerate = async () => {
     setRegenerating(true);
+    setRegenError(null);
     try {
       await generatePersonalizedCurriculum({
         languageCode: activeLanguageCode,
@@ -38,6 +40,8 @@ export default function LearnPlanScreen() {
         dailyMinutes: dailyGoalMinutes,
       });
       await queryClient.invalidateQueries({ queryKey: ['curriculum'] });
+    } catch (e) {
+      setRegenError((e as Error).message);
     } finally {
       setRegenerating(false);
     }
@@ -81,7 +85,7 @@ export default function LearnPlanScreen() {
       </Card>
 
       {curriculum.modules.map((mod: Record<string, unknown>) => {
-        const lessons = Array.isArray(mod.lessons) ? (mod.lessons as Array<Record<string, unknown>>) : [];
+        const lessons = Array.isArray(mod.lessons) ? (mod.lessons as Record<string, unknown>[]) : [];
         return (
           <Card key={String(mod.id)}>
             <View style={styles.rowBetween}>
@@ -125,6 +129,8 @@ export default function LearnPlanScreen() {
           </Card>
         );
       })}
+
+      {regenError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{regenError}</Text> : null}
 
       <Button
         title="Refresh / Adapt Curriculum"

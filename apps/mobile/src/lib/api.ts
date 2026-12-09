@@ -92,6 +92,11 @@ export async function saveOnboardingSelection(params: {
     })
     .eq('id', userId);
 
+  await supabase
+    .from('user_language_profiles')
+    .update({ is_active: false })
+    .eq('user_id', userId);
+
   const { error } = await supabase.from('user_language_profiles').upsert(
     {
       user_id: userId,
@@ -114,10 +119,9 @@ export async function fetchPlacementQuestions(languageCode: LanguageCode) {
   if (!lang) return [];
 
   const { data, error } = await supabase
-    .from('placement_questions')
+    .from('placement_questions_public')
     .select('*')
     .eq('language_id', lang.id)
-    .eq('is_active', true)
     .order('order_index', { ascending: true });
   if (error) throw error;
   return data ?? [];
@@ -125,7 +129,7 @@ export async function fetchPlacementQuestions(languageCode: LanguageCode) {
 
 export async function submitPlacementAssessment(params: {
   languageCode: LanguageCode;
-  answers: Array<{ questionId: string; userResponse: string }>;
+  answers: { questionId: string; userResponse: string }[];
 }) {
   return invokeFunction<{ testId: string; assessment: PlacementAssessmentResult }>('placement-assess', params);
 }
@@ -136,7 +140,7 @@ export async function generatePersonalizedCurriculum(params: {
   currentLevel?: CefrLevel;
   dailyMinutes?: number;
 }) {
-  return invokeFunction<{ path: Record<string, unknown>; modules: Array<Record<string, unknown>> }>(
+  return invokeFunction<{ path: Record<string, unknown>; modules: Record<string, unknown>[] }>(
     'curriculum-generate',
     params
   );
@@ -176,8 +180,8 @@ export async function fetchActiveCurriculum(languageCode: LanguageCode) {
 export async function loadOrGenerateLesson(lessonId: string) {
   return invokeFunction<{
     lesson: Record<string, unknown>;
-    contents: Array<Record<string, unknown>>;
-    exercises: Array<Record<string, unknown>>;
+    contents: Record<string, unknown>[];
+    exercises: Record<string, unknown>[];
     cached: boolean;
   }>('lesson-generate', { lessonId });
 }

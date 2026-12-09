@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { getInterfaceStrings, LANGUAGE_CATALOG } from '@langlearn/shared';
+import { getInterfaceStrings, LANGUAGE_CATALOG, type CefrLevel, type LanguageCode } from '@langlearn/shared';
 import {
   Badge,
   Button,
@@ -21,13 +21,38 @@ import { SPACING } from '../../src/theme/tokens';
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { activeLanguageCode, interfaceLocale } = useAppStore();
+  const {
+    activeLanguageCode,
+    interfaceLocale,
+    setActiveLanguageCode,
+    setInterfaceLocale,
+    setDailyGoalMinutes,
+    setEstimatedLevel,
+  } = useAppStore();
   const t = getInterfaceStrings(interfaceLocale);
 
   const profileQuery = useQuery({
     queryKey: ['profile_bundle'],
     queryFn: fetchProfileBundle,
   });
+
+  useEffect(() => {
+    const bundle = profileQuery.data;
+    if (!bundle) return;
+    if (bundle.profile?.interface_language_code) {
+      setInterfaceLocale(bundle.profile.interface_language_code as LanguageCode);
+    }
+    if (bundle.profile?.daily_goal_minutes) {
+      setDailyGoalMinutes(Number(bundle.profile.daily_goal_minutes));
+    }
+    const langObj = bundle.activeLanguageProfile?.languages as { code?: string } | null | undefined;
+    if (langObj?.code) {
+      setActiveLanguageCode(langObj.code as LanguageCode);
+    }
+    if (bundle.activeLanguageProfile?.current_level_code) {
+      setEstimatedLevel(bundle.activeLanguageProfile.current_level_code as CefrLevel);
+    }
+  }, [profileQuery.data, setActiveLanguageCode, setDailyGoalMinutes, setEstimatedLevel, setInterfaceLocale]);
 
   const curriculumQuery = useQuery({
     queryKey: ['curriculum', activeLanguageCode],
@@ -52,7 +77,7 @@ export default function HomeScreen() {
 
   // Find next incomplete lesson
   const allLessons = (curriculum?.modules ?? []).flatMap((m: Record<string, unknown>) =>
-    Array.isArray(m.lessons) ? (m.lessons as Array<Record<string, unknown>>) : []
+    Array.isArray(m.lessons) ? (m.lessons as Record<string, unknown>[]) : []
   );
   const nextLesson = allLessons.find((l) => {
     const prog = Array.isArray(l.user_lesson_progress) ? l.user_lesson_progress[0] : null;

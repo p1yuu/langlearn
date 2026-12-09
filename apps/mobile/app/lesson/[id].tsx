@@ -44,6 +44,7 @@ export default function LessonScreen() {
   const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null);
   const [scores, setScores] = useState<number[]>([]);
   const [completing, setCompleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [completedResult, setCompletedResult] = useState<{ xp: number; streak: number } | null>(null);
 
   const lessonQuery = useQuery({
@@ -77,16 +78,20 @@ export default function LessonScreen() {
   const handleCheckAnswer = async () => {
     if (!currentExercise || !userAnswer.trim()) return;
     setEvaluating(true);
+    setActionError(null);
     try {
       const res = await evaluateExerciseAnswer(String(currentExercise.id), userAnswer.trim());
       setEvaluation(res.evaluation);
       setScores((prev) => [...prev, res.evaluation.score]);
+    } catch (e) {
+      setActionError((e as Error).message);
     } finally {
       setEvaluating(false);
     }
   };
 
   const handleNext = async () => {
+    setActionError(null);
     if (exerciseIdx + 1 < exercises.length) {
       setExerciseIdx((i) => i + 1);
       setUserAnswer('');
@@ -112,6 +117,8 @@ export default function LessonScreen() {
         queryClient.invalidateQueries({ queryKey: ['profile_bundle'] }),
         queryClient.invalidateQueries({ queryKey: ['progress_overview'] }),
       ]);
+    } catch (e) {
+      setActionError((e as Error).message);
     } finally {
       setCompleting(false);
     }
@@ -136,7 +143,7 @@ export default function LessonScreen() {
   }
 
   const options = Array.isArray(currentExercise?.exercise_options)
-    ? (currentExercise?.exercise_options as Array<Record<string, unknown>>)
+    ? (currentExercise?.exercise_options as Record<string, unknown>[])
     : [];
 
   return (
@@ -245,6 +252,12 @@ export default function LessonScreen() {
               ) : null}
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>{evaluation.encouragement}</Text>
             </View>
+          ) : null}
+
+          {actionError ? (
+            <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 13 }}>
+              {actionError}
+            </Text>
           ) : null}
 
           {!evaluation ? (

@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, Screen } from '../../src/components/ui';
 import { fetchProgressOverview } from '../../src/lib/api';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { SPACING } from '../../src/theme/tokens';
 
 export default function ProgressScreen() {
   const { colors } = useTheme();

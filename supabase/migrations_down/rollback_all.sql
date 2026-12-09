@@ -1,5 +1,6 @@
 -- Reversible rollback script for LangLearn V1 migrations (reverse order)
 
+DROP VIEW IF EXISTS public.placement_questions_public;
 DROP FUNCTION IF EXISTS public.consume_ai_quota(UUID, INTEGER);
 DROP FUNCTION IF EXISTS public.record_lesson_completion(UUID, NUMERIC, INTEGER, INTEGER);
 

@@ -106,6 +106,14 @@ Deno.serve(async (req) => {
           mistake_count: 1,
         });
       }
+    } else if (evaluation.isCorrect) {
+      await auth.serviceClient
+        .from('user_weak_areas')
+        .update({ resolved: true })
+        .eq('user_id', auth.user.id)
+        .eq('language_id', lessonObj.language_id)
+        .eq('skill_area', exercise.skill_area)
+        .eq('resolved', false);
     }
 
     return jsonResponse({ evaluation, quota });
