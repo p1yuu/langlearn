@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { AiTutorReply } from '@langlearn/shared';
+import type { AiTutorReply, TeachingMode } from '@langlearn/shared';
 import { Badge, Button, Card, Input, Screen } from '../../src/components/ui';
 import { sendAiTutorMessage } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
@@ -14,24 +14,29 @@ interface ChatTurn {
   structured?: AiTutorReply;
 }
 
-const MODES = [
-  { id: 'tutor', label: 'AI Tutor' },
-  { id: 'grammar_help', label: 'Grammar Help' },
-  { id: 'conversation_practice', label: 'Conversation' },
-] as const;
+const MODES: { id: TeachingMode; label: string }[] = [
+  { id: 'explain', label: 'Explain' },
+  { id: 'practice', label: 'Practice' },
+  { id: 'conversation', label: 'Conversation' },
+  { id: 'grammar', label: 'Grammar' },
+  { id: 'vocabulary', label: 'Vocabulary' },
+  { id: 'revision', label: 'Revision' },
+  { id: 'exam_prep', label: 'Exam Prep' },
+];
 
 export default function TutorScreen() {
   const { colors } = useTheme();
   const { activeLanguageCode, activeConversationId, setActiveConversationId } = useAppStore();
-  const [mode, setMode] = useState<'tutor' | 'grammar_help' | 'conversation_practice'>('tutor');
+  const [mode, setMode] = useState<TeachingMode>('explain');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [contextInfo, setContextInfo] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatTurn[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: `Hi! I am Lyra, your ${activeLanguageCode.toUpperCase()} AI Tutor. Ask me any grammar question, request examples, or practice a real conversation.`,
+      text: `Hi! I am Lyra (AI Teacher 2.0) for ${activeLanguageCode.toUpperCase()}. Choose a teaching mode above—I adapt to your CEFR level, weak areas, and recent mistakes.`,
     },
   ]);
 
@@ -53,6 +58,11 @@ export default function TutorScreen() {
         message: trimmed,
       });
       setActiveConversationId(res.conversationId);
+      if (res.studentContext) {
+        setContextInfo(
+          `Level ${res.studentContext.level} • ${res.studentContext.weakAreasCount} weak area(s) • ${res.studentContext.dueVocabCount} due vocab`
+        );
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -74,14 +84,14 @@ export default function TutorScreen() {
       <View style={[styles.tutorHeader, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
         <Image source={require('../../assets/tutor-lyra.webp')} style={styles.avatar} />
         <View style={{ flex: 1 }}>
-          <Text style={[styles.tutorName, { color: colors.text }]}>Lyra • AI Language Tutor</Text>
+          <Text style={[styles.tutorName, { color: colors.text }]}>Lyra • AI Teacher 2.0</Text>
           <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-            Adapted to your {activeLanguageCode.toUpperCase()} proficiency
+            {contextInfo ?? `Adapted to your ${activeLanguageCode.toUpperCase()} proficiency`}
           </Text>
         </View>
       </View>
 
-      <View style={styles.modeRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.modeRow} style={{ flexGrow: 0 }}>
         {MODES.map((m) => {
           const active = mode === m.id;
           return (
@@ -102,7 +112,7 @@ export default function TutorScreen() {
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
       <ScrollView contentContainerStyle={styles.chatList} style={{ flex: 1 }}>
         {messages.map((m) => (
@@ -110,17 +120,39 @@ export default function TutorScreen() {
             key={m.id}
             style={{
               alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-              maxWidth: '90%',
+              maxWidth: '92%',
               backgroundColor: m.role === 'user' ? colors.primarySoft : colors.surface,
             }}
           >
             <Text style={{ color: colors.text, lineHeight: 20 }}>{m.text}</Text>
-            {m.structured?.correctedUserMessage ? (
-              <Badge label={`Correction: ${m.structured.correctedUserMessage}`} tone="warning" />
+            {m.structured?.socraticHint ? (
+              <Badge label={`Hint: ${m.structured.socraticHint}`} tone="primary" />
+            ) : null}
+            {m.structured?.mistakeBreakdown ? (
+              <View style={[styles.breakdownBox, { backgroundColor: colors.warningSoft }]}>
+                <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>
+                  Error: {m.structured.mistakeBreakdown.exactError}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                  Why: {m.structured.mistakeBreakdown.whyIncorrect}
+                </Text>
+                <Text style={{ color: colors.success, fontWeight: '700', fontSize: 12 }}>
+                  Correct: {m.structured.mistakeBreakdown.correctedVersion}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                  Rule: {m.structured.mistakeBreakdown.underlyingRule}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                  Example: {m.structured.mistakeBreakdown.newExample}
+                </Text>
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>
+                  Check: {m.structured.mistakeBreakdown.verificationQuestion}
+                </Text>
+              </View>
             ) : null}
             {m.structured?.grammarTip ? (
               <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                Grammar tip: {m.structured.grammarTip}
+                Tip: {m.structured.grammarTip}
               </Text>
             ) : null}
             {m.structured?.followUpQuestion ? (
@@ -139,7 +171,7 @@ export default function TutorScreen() {
       <View style={[styles.composer, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
         <View style={{ flex: 1 }}>
           <Input
-            placeholder="Type a message or grammar question..."
+            placeholder="Ask a question or write a sentence..."
             value={input}
             onChangeText={setInput}
           />
@@ -161,7 +193,7 @@ const styles = StyleSheet.create({
   },
   avatar: { width: 44, height: 44, borderRadius: 22 },
   tutorName: { fontSize: 16, fontWeight: '700' },
-  modeRow: { flexDirection: 'row', gap: SPACING.xs, paddingHorizontal: SPACING.lg, paddingTop: SPACING.sm },
+  modeRow: { flexDirection: 'row', gap: SPACING.xs, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm },
   modePill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -169,6 +201,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chatList: { padding: SPACING.lg, gap: SPACING.sm },
+  breakdownBox: { padding: SPACING.sm, borderRadius: RADII.sm, gap: 3 },
   composer: {
     flexDirection: 'row',
     alignItems: 'center',

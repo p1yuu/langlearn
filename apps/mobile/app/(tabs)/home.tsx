@@ -13,7 +13,7 @@ import {
   ProgressBar,
   Screen,
 } from '../../src/components/ui';
-import { fetchActiveCurriculum, fetchProfileBundle } from '../../src/lib/api';
+import { fetchActiveCurriculum, fetchProfileBundle, fetchRecommendationsAndContext } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { SPACING } from '../../src/theme/tokens';
@@ -57,6 +57,11 @@ export default function HomeScreen() {
   const curriculumQuery = useQuery({
     queryKey: ['curriculum', activeLanguageCode],
     queryFn: () => fetchActiveCurriculum(activeLanguageCode),
+  });
+
+  const recsQuery = useQuery({
+    queryKey: ['recommendations', activeLanguageCode],
+    queryFn: () => fetchRecommendationsAndContext(activeLanguageCode),
   });
 
   if (profileQuery.isLoading || curriculumQuery.isLoading) {
@@ -163,15 +168,34 @@ export default function HomeScreen() {
       )}
 
       <Card>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>Quick Practice</Text>
+        <Text style={[styles.cardTitle, { color: colors.text }]}>Daily Practice Studios</Text>
         <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-          Ask grammar questions, review mistakes, or practice conversation at your {currentLevel} level.
+          {recsQuery.data?.recommendations?.[0]
+            ? `Recommended: ${String(recsQuery.data.recommendations[0].title)} — ${String(recsQuery.data.recommendations[0].reason)}`
+            : `Practice vocabulary, writing, speaking, and AI conversation at your ${currentLevel} level.`}
         </Text>
-        <Button
-          title="Open AI Tutor"
-          variant="secondary"
-          onPress={() => router.push('/(tabs)/tutor')}
-        />
+        <View style={{ gap: SPACING.xs }}>
+          <Button
+            title={`Vocabulary SRS (${recsQuery.data?.context?.dueVocabCount ?? 0} due)`}
+            variant="secondary"
+            onPress={() => router.push('/practice/vocabulary')}
+          />
+          <Button
+            title="Writing Intelligence Studio"
+            variant="secondary"
+            onPress={() => router.push('/practice/writing')}
+          />
+          <Button
+            title="Speaking Practice"
+            variant="secondary"
+            onPress={() => router.push('/practice/speaking')}
+          />
+          <Button
+            title="Open AI Teacher 2.0"
+            variant="outline"
+            onPress={() => router.push('/(tabs)/tutor')}
+          />
+        </View>
       </Card>
     </Screen>
   );

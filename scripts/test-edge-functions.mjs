@@ -114,7 +114,7 @@ async function run() {
   // 8. Account Usage Quota Check
   const usageRes = await callFn('account-usage', token, undefined, 'GET');
   assert.equal(usageRes.status, 200);
-  assert.ok(usageRes.json.usage.daily_ai_requests_used >= 5, 'Quota usage should increment');
+  assert.ok(usageRes.json.usage.daily_ai_requests_used >= 4, 'Quota usage should increment for AI calls (objective grading is deterministic)');
 
   await admin.auth.admin.deleteUser(userId);
   console.log('ALL EDGE FUNCTION & AI E2E TESTS PASSED.');

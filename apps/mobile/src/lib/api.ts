@@ -5,6 +5,10 @@ import type {
   CefrLevel,
   LanguageCode,
   PlacementAssessmentResult,
+  SpeakingEvaluation,
+  TeachingMode,
+  WritingEvaluation,
+  WritingTaskType,
 } from '@langlearn/shared';
 
 async function invokeFunction<T>(name: string, body?: Record<string, unknown>, method: 'POST' | 'GET' = 'POST'): Promise<T> {
@@ -207,14 +211,121 @@ export async function completeLesson(lessonId: string, score: number, xpEarned: 
 export async function sendAiTutorMessage(params: {
   conversationId?: string;
   languageCode: LanguageCode;
-  mode: 'tutor' | 'grammar_help' | 'conversation_practice';
+  mode: TeachingMode;
   message: string;
 }) {
   return invokeFunction<{
     conversationId: string;
     reply: AiTutorReply;
+    studentContext?: { level: string; weakAreasCount: number; dueVocabCount: number };
     provider: string;
   }>('ai-tutor', params);
+}
+
+export async function fetchDueVocabulary(languageCode: LanguageCode) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56421';
+  const res = await fetch(`${baseUrl}/functions/v1/vocabulary-review?languageCode=${encodeURIComponent(languageCode)}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) throw new Error('Failed to load vocabulary cards');
+  return res.json() as Promise<{ cards: Record<string, unknown>[] }>;
+}
+
+export async function submitVocabularyReview(params: {
+  vocabularyId: string;
+  rating: 1 | 2 | 3 | 4;
+  mode: 'recognition' | 'recall' | 'contextual' | 'sentence_construction';
+  userResponse?: string;
+}) {
+  return invokeFunction<{
+    vocabularyId: string;
+    previousState: string;
+    newState: string;
+    masteryScore: number;
+    stabilityDays: number;
+    nextReviewAt: string;
+  }>('vocabulary-review', params);
+}
+
+export async function submitWritingEvaluation(params: {
+  languageCode: LanguageCode;
+  taskType: WritingTaskType;
+  prompt: string;
+  submissionText: string;
+}) {
+  return invokeFunction<{ submissionId: string; evaluation: WritingEvaluation }>('writing-evaluate', params);
+}
+
+export async function submitSpeakingEvaluation(params: {
+  languageCode: LanguageCode;
+  prompt: string;
+  transcriptHint?: string;
+}) {
+  return invokeFunction<{ sessionId: string; evaluation: SpeakingEvaluation }>('speaking-evaluate', params);
+}
+
+export async function fetchRecommendationsAndContext(languageCode: LanguageCode) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56421';
+  const res = await fetch(`${baseUrl}/functions/v1/recommendations-sync?languageCode=${encodeURIComponent(languageCode)}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) throw new Error('Failed to sync recommendations');
+  return res.json() as Promise<{
+    recommendations: Record<string, unknown>[];
+    context: {
+      currentLevel: string;
+      verifiedLevel: string | null;
+      completedLessonsCount: number;
+      weakAreas: { skill: string; topic: string; mistakes: number }[];
+      skillMastery: { skill: string; score: number; difficulty: number }[];
+      dueVocabCount: number;
+    };
+  }>;
+}
+
+export async function fetchCatalogCurriculum(languageCode: LanguageCode) {
+  const { data: lang } = await supabase.from('languages').select('id').eq('code', languageCode).maybeSingle();
+  if (!lang) return [];
+
+  const [{ data: units }, { data: lessons }, { data: prereqs }, { data: progress }] = await Promise.all([
+    supabase.from('curriculum_units').select('*').eq('language_id', lang.id).order('order_index'),
+    supabase
+      .from('lessons')
+      .select('*')
+      .eq('language_id', lang.id)
+      .eq('is_catalog_template', true)
+      .eq('is_published', true)
+      .order('order_index'),
+    supabase.from('lesson_prerequisites').select('*'),
+    supabase.from('user_lesson_progress').select('lesson_id, status'),
+  ]);
+
+  const doneIds = new Set((progress ?? []).filter((p) => p.status === 'completed').map((p) => p.lesson_id));
+  const prereqMap = new Map<string, string[]>();
+  for (const pr of prereqs ?? []) {
+    const arr = prereqMap.get(pr.lesson_id) ?? [];
+    arr.push(pr.prerequisite_lesson_id);
+    prereqMap.set(pr.lesson_id, arr);
+  }
+
+  return (units ?? []).map((u) => ({
+    ...u,
+    lessons: (lessons ?? [])
+      .filter((l) => l.unit_id === u.id)
+      .map((l) => {
+        const reqIds = prereqMap.get(l.id) ?? [];
+        const unlocked = reqIds.every((id) => doneIds.has(id));
+        return { ...l, completed: doneIds.has(l.id), unlocked };
+      }),
+  }));
 }
 
 export async function fetchProgressOverview() {
@@ -222,14 +333,28 @@ export async function fetchProgressOverview() {
   const userId = userData.user?.id;
   if (!userId) return null;
 
-  const [{ data: streak }, { data: weakAreas }, { data: vocab }, { data: lessonsDone }, { data: placements }] =
-    await Promise.all([
-      supabase.from('learning_streaks').select('*').eq('user_id', userId).maybeSingle(),
-      supabase.from('user_weak_areas').select('*').eq('user_id', userId).eq('resolved', false).order('mistake_count', { ascending: false }),
-      supabase.from('user_vocabulary').select('*, vocabulary(*)').eq('user_id', userId).limit(25),
-      supabase.from('user_lesson_progress').select('*').eq('user_id', userId).eq('status', 'completed'),
-      supabase.from('placement_tests').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(3),
-    ]);
+  const [
+    { data: streak },
+    { data: weakAreas },
+    { data: vocab },
+    { data: lessonsDone },
+    { data: placements },
+    { data: skillMastery },
+    { data: achievements },
+  ] = await Promise.all([
+    supabase.from('learning_streaks').select('*').eq('user_id', userId).maybeSingle(),
+    supabase
+      .from('user_weak_areas')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('resolved', false)
+      .order('mistake_count', { ascending: false }),
+    supabase.from('user_vocabulary').select('*, vocabulary(*)').eq('user_id', userId).limit(25),
+    supabase.from('user_lesson_progress').select('*').eq('user_id', userId).eq('status', 'completed'),
+    supabase.from('placement_tests').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(3),
+    supabase.from('skill_mastery').select('*').eq('user_id', userId).eq('objective_key', 'overall'),
+    supabase.from('user_achievements').select('*, achievements(*)').eq('user_id', userId),
+  ]);
 
   return {
     streak,
@@ -237,5 +362,7 @@ export async function fetchProgressOverview() {
     vocabulary: vocab ?? [],
     completedLessonsCount: lessonsDone?.length ?? 0,
     recentPlacements: placements ?? [],
+    skillMastery: skillMastery ?? [],
+    achievements: achievements ?? [],
   };
 }

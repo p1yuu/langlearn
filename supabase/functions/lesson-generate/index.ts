@@ -25,23 +25,25 @@ Deno.serve(async (req) => {
 
     const { data: lesson, error: lessonErr } = await auth.serviceClient
       .from('lessons')
-      .select('id, user_id, language_id, level_code, lesson_type, title, objective, languages(code, name)')
+      .select('id, user_id, language_id, level_code, lesson_type, title, objective, is_catalog_template, is_published, languages(code, name)')
       .eq('id', parsed.data.lessonId)
       .single();
 
     if (lessonErr || !lesson) {
       return errorResponse('NOT_FOUND', 'Lesson not found.', 404);
     }
-    if (lesson.user_id !== auth.user.id) {
+    const isAccessible =
+      lesson.user_id === auth.user.id || (lesson.is_catalog_template === true && lesson.is_published === true);
+    if (!isAccessible) {
       return errorResponse('FORBIDDEN', 'You do not own this lesson.', 403);
     }
 
-    // Check if lesson content & exercises already exist
+    // Check if lesson content & exercises already exist (strip correct_answer for client safety)
     const [{ data: existingContents }, { data: existingExercises }] = await Promise.all([
       auth.serviceClient.from('lesson_content').select('*').eq('lesson_id', lesson.id).order('order_index'),
       auth.serviceClient
         .from('exercises')
-        .select('*, exercise_options(*)')
+        .select('id, lesson_id, skill_area, exercise_type, prompt, instruction, learning_objective, cefr_level, difficulty, order_index, exercise_options(id, exercise_id, option_text, order_index)')
         .eq('lesson_id', lesson.id)
         .order('order_index'),
     ]);

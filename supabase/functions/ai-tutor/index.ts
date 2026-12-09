@@ -1,14 +1,15 @@
 import { z } from 'https://esm.sh/zod@3.24.2';
 import { corsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { enforceAiQuota, requireAuth } from '../_shared/auth.ts';
-import { AiProviderError, runValidatedAiTask } from '../_shared/ai-provider.ts';
-import { AiTutorReplySchema } from '../_shared/ai-schemas.ts';
+import { AiProviderError, estimateCostUsd, PROMPT_VERSIONS, runValidatedAiTask } from '../_shared/ai-provider.ts';
+import { AiTutorReplySchema, TeachingModeSchema } from '../_shared/ai-schemas.ts';
+import { buildCompactStudentContext } from '../_shared/learning-context.ts';
 import { logError } from '../_shared/logger.ts';
 
 const RequestSchema = z.object({
   conversationId: z.string().uuid().optional(),
   languageCode: z.enum(['en', 'de', 'es', 'fr', 'tr']).default('en'),
-  mode: z.enum(['tutor', 'grammar_help', 'conversation_practice']).default('tutor'),
+  mode: TeachingModeSchema.default('explain'),
   message: z.string().min(1).max(2000),
 });
 
@@ -23,7 +24,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null);
     const parsed = RequestSchema.safeParse(body);
     if (!parsed.success) {
-      return errorResponse('VALIDATION_ERROR', 'Invalid AI tutor request.', 400, parsed.error.flatten());
+      return errorResponse('VALIDATION_ERROR', 'Invalid AI teacher request.', 400, parsed.error.flatten());
     }
 
     const quota = await enforceAiQuota(auth.serviceClient, auth.user.id, 700);
@@ -37,31 +38,28 @@ Deno.serve(async (req) => {
 
     if (!lang) return errorResponse('NOT_FOUND', 'Language not found.', 404);
 
-    const { data: langProfile } = await auth.serviceClient
-      .from('user_language_profiles')
-      .select('current_level_code')
-      .eq('user_id', auth.user.id)
-      .eq('language_id', lang.id)
-      .maybeSingle();
+    // Compact authorized student context (never bloated raw history)
+    const studentCtx = await buildCompactStudentContext(auth.serviceClient, auth.user.id, lang.id);
 
-    const levelCode = langProfile?.current_level_code ?? 'A1';
     let conversationId = parsed.data.conversationId;
+    let existingSummary = '';
 
     if (conversationId) {
       const { data: conv } = await auth.serviceClient
         .from('ai_conversations')
-        .select('id, user_id')
+        .select('id, user_id, context_summary')
         .eq('id', conversationId)
         .single();
       if (!conv) return errorResponse('NOT_FOUND', 'Conversation not found.', 404);
       if (conv.user_id !== auth.user.id) return errorResponse('FORBIDDEN', 'Forbidden conversation.', 403);
+      existingSummary = conv.context_summary ?? '';
     } else {
       const { data: newConv, error: convErr } = await auth.serviceClient
         .from('ai_conversations')
         .insert({
           user_id: auth.user.id,
           language_id: lang.id,
-          level_code: levelCode,
+          level_code: studentCtx.currentLevel,
           title: parsed.data.message.slice(0, 60),
           mode: parsed.data.mode,
         })
@@ -72,13 +70,15 @@ Deno.serve(async (req) => {
       conversationId = newConv.id;
     }
 
-    // Fetch recent history for context
+    // Smallest sufficient recent window (last 6 messages + compact context_summary)
     const { data: history } = await auth.serviceClient
       .from('ai_messages')
       .select('role, content')
       .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: true })
-      .limit(12);
+      .order('created_at', { ascending: false })
+      .limit(6);
+
+    const orderedHistory = (history ?? []).reverse();
 
     await auth.serviceClient.from('ai_messages').insert({
       conversation_id: conversationId,
@@ -89,35 +89,70 @@ Deno.serve(async (req) => {
 
     const aiResult = await runValidatedAiTask(AiTutorReplySchema, {
       task: 'ai_tutor',
-      systemPrompt: `You are a patient, encouraging ${lang.name} AI language tutor. Adapt vocabulary and grammar explanations to CEFR ${levelCode}. Mode: ${parsed.data.mode}.`,
+      systemPrompt: [
+        `You are LangLearn AI Teacher 2.0 teaching ${lang.name}.`,
+        `Student CEFR level: ${studentCtx.currentLevel} (verified: ${studentCtx.verifiedLevel ?? 'unverified'}).`,
+        `Mode: ${parsed.data.mode}.`,
+        `Weak areas: ${JSON.stringify(studentCtx.weakAreas)}.`,
+        `Recent mistakes: ${JSON.stringify(studentCtx.recentMistakes)}.`,
+        existingSummary ? `Conversation summary: ${existingSummary}` : '',
+        'Adapt explanations to CEFR level. In practice/revision modes, provide a Socratic hint before revealing answers. For mistakes, return mistakeBreakdown with exactError, whyIncorrect, correctedVersion, underlyingRule, newExample, verificationQuestion. Stay strictly focused on language education.',
+      ]
+        .filter(Boolean)
+        .join(' '),
       userPrompt: JSON.stringify({
-        history: history ?? [],
+        recentHistory: orderedHistory,
         message: parsed.data.message,
       }),
       payload: {
         languageCode: lang.code,
         languageName: lang.name,
-        levelCode,
+        levelCode: studentCtx.currentLevel,
         mode: parsed.data.mode,
+        weakAreas: studentCtx.weakAreas,
+        recentMistakes: studentCtx.recentMistakes,
         message: parsed.data.message,
-        history: history ?? [],
+        history: orderedHistory,
       },
     });
 
-    await auth.serviceClient.from('ai_messages').insert({
-      conversation_id: conversationId,
-      user_id: auth.user.id,
-      role: 'assistant',
-      content: aiResult.data.reply,
-      structured_payload_json: aiResult.data,
-      provider: aiResult.provider,
-      model: aiResult.model,
-      tokens_used: aiResult.tokensUsed,
-    });
+    const costUsd = estimateCostUsd(aiResult.model, aiResult.tokensUsed);
+
+    await Promise.all([
+      auth.serviceClient.from('ai_messages').insert({
+        conversation_id: conversationId,
+        user_id: auth.user.id,
+        role: 'assistant',
+        content: aiResult.data.reply,
+        structured_payload_json: aiResult.data,
+        provider: aiResult.provider,
+        model: aiResult.model,
+        tokens_used: aiResult.tokensUsed,
+        estimated_cost_usd: costUsd,
+        prompt_version: PROMPT_VERSIONS.ai_tutor,
+      }),
+      auth.serviceClient
+        .from('ai_conversations')
+        .update({
+          mode: parsed.data.mode,
+          context_summary: aiResult.data.updatedContextSummary ?? existingSummary,
+          last_summarized_at: new Date().toISOString(),
+        })
+        .eq('id', conversationId),
+      auth.serviceClient.rpc('log_ai_cost', {
+        p_user_id: auth.user.id,
+        p_cost_usd: costUsd,
+      }),
+    ]);
 
     return jsonResponse({
       conversationId,
       reply: aiResult.data,
+      studentContext: {
+        level: studentCtx.currentLevel,
+        weakAreasCount: studentCtx.weakAreas.length,
+        dueVocabCount: studentCtx.dueVocabCount,
+      },
       provider: aiResult.provider,
       quota,
     });
@@ -126,6 +161,6 @@ Deno.serve(async (req) => {
     if (err instanceof AiProviderError) {
       return errorResponse(err.code, err.message, err.code === 'RATE_LIMIT' ? 429 : 502);
     }
-    return errorResponse('INTERNAL_ERROR', 'Unexpected error in AI tutor.', 500);
+    return errorResponse('INTERNAL_ERROR', 'Unexpected error in AI teacher.', 500);
   }
 });

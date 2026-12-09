@@ -11,7 +11,11 @@ import {
   LoadingState,
   Screen,
 } from '../../src/components/ui';
-import { fetchActiveCurriculum, generatePersonalizedCurriculum } from '../../src/lib/api';
+import {
+  fetchActiveCurriculum,
+  fetchCatalogCurriculum,
+  generatePersonalizedCurriculum,
+} from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { RADII, SPACING } from '../../src/theme/tokens';
@@ -21,12 +25,18 @@ export default function LearnPlanScreen() {
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const { activeLanguageCode, selectedGoalSlug, dailyGoalMinutes, estimatedLevel } = useAppStore();
+  const [tab, setTab] = useState<'plan' | 'catalog'>('plan');
   const [regenerating, setRegenerating] = useState(false);
   const [regenError, setRegenError] = useState<string | null>(null);
 
-  const { data: curriculum, isLoading, error, refetch } = useQuery({
+  const curriculumQuery = useQuery({
     queryKey: ['curriculum', activeLanguageCode],
     queryFn: () => fetchActiveCurriculum(activeLanguageCode),
+  });
+
+  const catalogQuery = useQuery({
+    queryKey: ['catalog_curriculum', activeLanguageCode],
+    queryFn: () => fetchCatalogCurriculum(activeLanguageCode),
   });
 
   const handleRegenerate = async () => {
@@ -47,106 +57,171 @@ export default function LearnPlanScreen() {
     }
   };
 
-  if (isLoading) return <Screen><LoadingState message="Loading your learning plan..." /></Screen>;
-  if (error) return <Screen><ErrorState message={(error as Error).message} onRetry={refetch} /></Screen>;
+  if (curriculumQuery.isLoading || catalogQuery.isLoading) {
+    return <Screen><LoadingState message="Loading curriculum..." /></Screen>;
+  }
+  if (curriculumQuery.error) {
+    return <Screen><ErrorState message={(curriculumQuery.error as Error).message} onRetry={curriculumQuery.refetch} /></Screen>;
+  }
 
-  if (!curriculum) {
-    return (
-      <Screen>
+  const curriculum = curriculumQuery.data;
+  const catalogUnits = catalogQuery.data ?? [];
+
+  return (
+    <Screen>
+      <View style={styles.tabRow}>
+        {(['plan', 'catalog'] as const).map((t) => (
+          <Pressable
+            key={t}
+            onPress={() => setTab(t)}
+            style={[
+              styles.tabBtn,
+              {
+                backgroundColor: tab === t ? colors.primary : colors.surfaceElevated,
+                borderColor: tab === t ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <Text style={{ color: tab === t ? colors.primaryText : colors.text, fontWeight: '700' }}>
+              {t === 'plan' ? 'My Learning Plan' : 'A1–C2 Curriculum'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === 'catalog' ? (
+        catalogUnits.length === 0 ? (
+          <EmptyState
+            title="No static catalog for this language yet"
+            description="Use My Learning Plan for AI-tailored lessons in this language."
+          />
+        ) : (
+          catalogUnits.map((unit: Record<string, unknown>) => {
+            const lessons = Array.isArray(unit.lessons) ? (unit.lessons as Record<string, unknown>[]) : [];
+            return (
+              <Card key={String(unit.id)}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.modTitle, { color: colors.text }]}>{String(unit.title)}</Text>
+                  <Badge label={`${String(unit.level_code)} • ${String(unit.domain).replace('_', ' ')}`} />
+                </View>
+                <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{String(unit.description)}</Text>
+                {lessons.map((l) => {
+                  const unlocked = Boolean(l.unlocked);
+                  const completed = Boolean(l.completed);
+                  return (
+                    <Pressable
+                      key={String(l.id)}
+                      disabled={!unlocked}
+                      onPress={() => router.push(`/lesson/${String(l.id)}`)}
+                      style={[
+                        styles.lessonRow,
+                        {
+                          backgroundColor: colors.surfaceElevated,
+                          borderColor: completed ? colors.success : colors.border,
+                          opacity: unlocked ? 1 : 0.55,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontWeight: '700' }}>{String(l.title)}</Text>
+                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                          {String(l.objective)}
+                        </Text>
+                      </View>
+                      <Badge
+                        label={completed ? 'Done' : unlocked ? 'Open' : 'Locked'}
+                        tone={completed ? 'success' : unlocked ? 'primary' : 'neutral'}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </Card>
+            );
+          })
+        )
+      ) : !curriculum ? (
         <EmptyState
           title="No active learning path"
           description="Generate an AI-tailored curriculum with structured modules and exercises."
           actionTitle="Generate Learning Plan"
           onAction={handleRegenerate}
         />
-      </Screen>
-    );
-  }
-
-  const focusAreas = Array.isArray(curriculum.path.focus_areas_json)
-    ? (curriculum.path.focus_areas_json as string[])
-    : [];
-
-  return (
-    <Screen>
-      <Card>
-        <Badge label={`Target: ${String(curriculum.path.target_level_code)}`} />
-        <Text style={[styles.pathTitle, { color: colors.text }]}>{String(curriculum.path.title)}</Text>
-        <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
-          {String(curriculum.path.description)}
-        </Text>
-        {focusAreas.length ? (
-          <View style={styles.focusRow}>
-            {focusAreas.map((area) => (
-              <Badge key={area} label={area} tone="neutral" />
-            ))}
-          </View>
-        ) : null}
-      </Card>
-
-      {curriculum.modules.map((mod: Record<string, unknown>) => {
-        const lessons = Array.isArray(mod.lessons) ? (mod.lessons as Record<string, unknown>[]) : [];
-        return (
-          <Card key={String(mod.id)}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.modTitle, { color: colors.text }]}>{String(mod.title)}</Text>
-              <Badge label={String(mod.level_code)} tone="neutral" />
-            </View>
-            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{String(mod.objective)}</Text>
-
-            <View style={{ gap: SPACING.xs, marginTop: SPACING.xs }}>
-              {lessons.map((lesson) => {
-                const prog = Array.isArray(lesson.user_lesson_progress)
-                  ? (lesson.user_lesson_progress[0] as Record<string, unknown> | undefined)
-                  : undefined;
-                const done = prog?.status === 'completed';
-
-                return (
-                  <Pressable
-                    key={String(lesson.id)}
-                    onPress={() => router.push(`/lesson/${String(lesson.id)}`)}
-                    style={[
-                      styles.lessonRow,
-                      {
-                        backgroundColor: colors.surfaceElevated,
-                        borderColor: done ? colors.success : colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>
-                        {String(lesson.title)}
-                      </Text>
-                      <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                        {String(lesson.lesson_type)} • {String(lesson.estimated_minutes)} min
-                      </Text>
-                    </View>
-                    <Badge label={done ? 'Done' : 'Start'} tone={done ? 'success' : 'primary'} />
-                  </Pressable>
-                );
-              })}
-            </View>
+      ) : (
+        <>
+          <Card>
+            <Badge label={`Target: ${String(curriculum.path.target_level_code)}`} />
+            <Text style={[styles.pathTitle, { color: colors.text }]}>{String(curriculum.path.title)}</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+              {String(curriculum.path.description)}
+            </Text>
           </Card>
-        );
-      })}
 
-      {regenError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{regenError}</Text> : null}
+          {curriculum.modules.map((mod: Record<string, unknown>) => {
+            const lessons = Array.isArray(mod.lessons) ? (mod.lessons as Record<string, unknown>[]) : [];
+            return (
+              <Card key={String(mod.id)}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.modTitle, { color: colors.text }]}>{String(mod.title)}</Text>
+                  <Badge label={String(mod.level_code)} tone="neutral" />
+                </View>
+                <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{String(mod.objective)}</Text>
 
-      <Button
-        title="Refresh / Adapt Curriculum"
-        variant="outline"
-        loading={regenerating}
-        onPress={handleRegenerate}
-      />
+                <View style={{ gap: SPACING.xs, marginTop: SPACING.xs }}>
+                  {lessons.map((lesson) => {
+                    const prog = Array.isArray(lesson.user_lesson_progress)
+                      ? (lesson.user_lesson_progress[0] as Record<string, unknown> | undefined)
+                      : undefined;
+                    const done = prog?.status === 'completed';
+
+                    return (
+                      <Pressable
+                        key={String(lesson.id)}
+                        onPress={() => router.push(`/lesson/${String(lesson.id)}`)}
+                        style={[
+                          styles.lessonRow,
+                          {
+                            backgroundColor: colors.surfaceElevated,
+                            borderColor: done ? colors.success : colors.border,
+                          },
+                        ]}
+                      >
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>
+                            {String(lesson.title)}
+                          </Text>
+                          <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                            {String(lesson.lesson_type)} • {String(lesson.estimated_minutes)} min
+                          </Text>
+                        </View>
+                        <Badge label={done ? 'Done' : 'Start'} tone={done ? 'success' : 'primary'} />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Card>
+            );
+          })}
+
+          {regenError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{regenError}</Text> : null}
+
+          <Button
+            title="Refresh / Adapt Curriculum"
+            variant="outline"
+            loading={regenerating}
+            onPress={handleRegenerate}
+          />
+        </>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  tabRow: { flexDirection: 'row', gap: SPACING.sm },
+  tabBtn: { flex: 1, paddingVertical: 10, borderRadius: RADII.md, borderWidth: 1, alignItems: 'center' },
   pathTitle: { fontSize: 20, fontWeight: '800' },
   modTitle: { fontSize: 16, fontWeight: '700', flex: 1 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  focusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   lessonRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -76,6 +76,9 @@ function RootNavigator() {
         <Stack.Screen name="onboarding/placement" options={{ title: 'Placement Assessment' }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="lesson/[id]" options={{ title: 'Lesson' }} />
+        <Stack.Screen name="practice/vocabulary" options={{ title: 'Vocabulary SRS' }} />
+        <Stack.Screen name="practice/writing" options={{ title: 'Writing Studio' }} />
+        <Stack.Screen name="practice/speaking" options={{ title: 'Speaking Practice' }} />
       </Stack>
     </>
   );

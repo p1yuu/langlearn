@@ -17,9 +17,29 @@ export const ExerciseTypeSchema = z.enum([
   'fill_blank',
   'translate',
   'sentence_order',
+  'sentence_construction',
+  'error_correction',
+  'reading_comprehension',
+  'listening_comprehension',
+  'vocabulary_recall',
+  'grammar_application',
+  'short_writing',
+  'open_ended',
   'writing_prompt',
   'speaking_prompt',
-  'listening_comprehension',
+]);
+
+export const TeachingModeSchema = z.enum([
+  'tutor',
+  'grammar_help',
+  'conversation_practice',
+  'explain',
+  'practice',
+  'conversation',
+  'grammar',
+  'vocabulary',
+  'revision',
+  'exam_prep',
 ]);
 
 export const PlacementAssessmentResultSchema = z.object({
@@ -132,9 +152,21 @@ export const AnswerEvaluationSchema = z.object({
   encouragement: z.string().min(3),
 });
 
+export const MistakeBreakdownSchema = z.object({
+  exactError: z.string().min(1),
+  whyIncorrect: z.string().min(1),
+  correctedVersion: z.string().min(1),
+  underlyingRule: z.string().min(1),
+  newExample: z.string().min(1),
+  verificationQuestion: z.string().min(1),
+});
+
 export const AiTutorReplySchema = z.object({
   reply: z.string().min(1),
+  teachingMode: TeachingModeSchema.optional(),
+  socraticHint: z.string().nullable().optional(),
   correctedUserMessage: z.string().nullable().optional(),
+  mistakeBreakdown: MistakeBreakdownSchema.nullable().optional(),
   grammarTip: z.string().nullable().optional(),
   vocabularyHighlights: z
     .array(
@@ -147,4 +179,47 @@ export const AiTutorReplySchema = z.object({
     .max(5)
     .default([]),
   followUpQuestion: z.string().nullable().optional(),
+  updatedContextSummary: z.string().nullable().optional(),
+});
+
+export const WritingEvaluationSchema = z.object({
+  originalSubmission: z.string().min(1),
+  correctedVersion: z.string().min(1),
+  errors: z.array(
+    z.object({
+      originalFragment: z.string().min(1),
+      correction: z.string().min(1),
+      category: z.enum(['grammar', 'vocabulary', 'structure', 'coherence', 'naturalness', 'spelling']),
+      explanation: z.string().min(3),
+    })
+  ),
+  suggestions: z.array(z.string().min(3)).min(1).max(6),
+  estimatedCefr: CefrLevelSchema,
+  scores: z.object({
+    overall: z.number().min(0).max(100),
+    grammar: z.number().min(0).max(100),
+    vocabulary: z.number().min(0).max(100),
+    coherence: z.number().min(0).max(100),
+    taskCompletion: z.number().min(0).max(100),
+  }),
+  followUpExercise: z.object({
+    prompt: z.string().min(5),
+    focusArea: z.string().min(2),
+  }),
+  isAutomatedEstimate: z.literal(true),
+});
+
+export const SpeakingEvaluationSchema = z.object({
+  transcript: z.string().min(1),
+  transcriptionConfidence: z.number().min(0).max(1),
+  sttProvider: z.string().min(1),
+  phonemeAccuracySupported: z.boolean(),
+  scores: z.object({
+    fluency: z.number().min(0).max(100),
+    grammar: z.number().min(0).max(100),
+    vocabulary: z.number().min(0).max(100),
+  }),
+  pronunciationFeedback: z.string().min(5),
+  correctedSentence: z.string().min(1),
+  contextualFeedback: z.string().min(5),
 });

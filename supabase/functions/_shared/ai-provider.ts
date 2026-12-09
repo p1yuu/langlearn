@@ -7,7 +7,26 @@ export type AiTaskType =
   | 'curriculum_generate'
   | 'lesson_generate'
   | 'answer_evaluate'
-  | 'ai_tutor';
+  | 'ai_tutor'
+  | 'writing_evaluate'
+  | 'speaking_evaluate';
+
+export const PROMPT_VERSIONS: Record<AiTaskType, string> = {
+  placement_assess: 'v1.1-placement',
+  curriculum_generate: 'v1.1-curriculum',
+  lesson_generate: 'v1.1-lesson',
+  answer_evaluate: 'v1.1-eval',
+  ai_tutor: 'v1.1-teacher2',
+  writing_evaluate: 'v1.1-writing',
+  speaking_evaluate: 'v1.1-speaking',
+};
+
+export function estimateCostUsd(model: string, tokensUsed: number): number {
+  if (model.startsWith('mock')) return 0;
+  // Conservative blended per-1k token estimate ($0.0005 / 1k for mini, $0.003 / 1k for standard)
+  const ratePer1k = model.includes('mini') || model.includes('flash') || model.includes('haiku') ? 0.0005 : 0.003;
+  return Number(((tokensUsed / 1000) * ratePer1k).toFixed(6));
+}
 
 export interface AiCompletionRequest {
   task: AiTaskType;
@@ -540,31 +559,133 @@ class MockAiProvider implements AiProvider {
       };
     }
 
-    // ai_tutor
+    if (req.task === 'writing_evaluate') {
+      const text = String(p.submissionText ?? '').trim();
+      const level = String(p.currentLevel ?? 'B1') as 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+      const words = text.split(/\s+/).filter(Boolean).length;
+      const base = words >= 35 ? 84 : words >= 15 ? 72 : 52;
+      const hasI = /\bi\b/.test(text);
+      const corrected = hasI ? text.replace(/\bi\b/g, 'I') : text;
+      const errors = hasI
+        ? [
+            {
+              originalFragment: 'i',
+              correction: 'I',
+              category: 'spelling',
+              explanation: 'The first-person pronoun "I" is always capitalized in English.',
+            },
+          ]
+        : [];
+
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 290,
+        content: JSON.stringify({
+          originalSubmission: text,
+          correctedVersion: corrected || text,
+          errors,
+          suggestions: [
+            'Use clear transition words (however, therefore, in addition) between ideas.',
+            'Vary sentence length to improve natural rhythm.',
+          ],
+          estimatedCefr: words >= 40 ? level : level === 'C2' || level === 'C1' ? 'B2' : level,
+          scores: {
+            overall: base,
+            grammar: Math.min(100, base + (hasI ? -6 : 2)),
+            vocabulary: Math.min(100, base + 2),
+            coherence: base,
+            taskCompletion: words >= 15 ? base + 4 : 50,
+          },
+          followUpExercise: {
+            prompt: 'Rewrite your paragraph using at least two formal linking words.',
+            focusArea: 'coherence',
+          },
+          isAutomatedEstimate: true,
+        }),
+      };
+    }
+
+    if (req.task === 'speaking_evaluate') {
+      const transcript = String(p.transcript ?? '').trim();
+      const confidence = Number(p.transcriptionConfidence ?? 0.92);
+      const words = transcript.split(/\s+/).filter(Boolean).length;
+      const score = words >= 10 ? 82 : words >= 4 ? 68 : 45;
+
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 220,
+        content: JSON.stringify({
+          transcript,
+          transcriptionConfidence: confidence,
+          sttProvider: String(p.sttProvider ?? 'mock'),
+          phonemeAccuracySupported: false,
+          scores: {
+            fluency: score,
+            grammar: Math.min(100, score + 2),
+            vocabulary: Math.min(100, score - 2),
+          },
+          pronunciationFeedback:
+            'Transcript clarity is good. Note: phoneme-level pronunciation scoring requires a specialized speech-assessment provider.',
+          correctedSentence: transcript.charAt(0).toUpperCase() + transcript.slice(1),
+          contextualFeedback:
+            words >= 8
+              ? 'Natural spoken response with clear structure. Try adding one specific example next time.'
+              : 'Try speaking in a full 1–2 sentence response to build spoken fluency.',
+        }),
+      };
+    }
+
+    // ai_tutor (AI Teacher 2.0)
     const message = String(p.message ?? '').trim();
     const levelCode = String(p.levelCode ?? 'A1');
-    const langName = String(p.languageName ?? 'your target language');
-    const mode = String(p.mode ?? 'tutor');
+    const langName = String(p.languageName ?? 'English');
+    const mode = String(p.mode ?? 'explain');
+    const weakAreas = (p.weakAreas as Array<{ skill: string; topic: string }>) ?? [];
+    const weakHint = weakAreas.length ? ` Focusing on your weak area: ${weakAreas[0].topic}.` : '';
+    const hasMistake = /\bi go yesterday\b|\bhe go\b|\bshe go\b/i.test(message);
 
     return {
       provider: this.name,
       model: this.model,
-      tokensUsed: 210,
+      tokensUsed: 250,
       content: JSON.stringify({
-        reply:
-          mode === 'conversation_practice'
-            ? `Great effort in ${langName} (${levelCode})! Let's keep practicing: "${message}" is understandable. Try expanding with a time or reason clause.`
-            : `Here is a ${levelCode}-level explanation for your question about ${langName}: Focus on clear word order and subject-verb agreement.`,
-        correctedUserMessage: message.length > 0 && message.length < 8 ? `${message} — try writing a full sentence!` : null,
-        grammarTip: `At ${levelCode}, keep sentences concise (subject + verb + object) before adding connectors.`,
+        reply: `[${mode.toUpperCase()} • ${levelCode}] ${
+          mode === 'explain' || mode === 'grammar'
+            ? `At ${levelCode}, let us break down this ${langName} concept step by step.${weakHint}`
+            : mode === 'revision'
+              ? `Revision session for ${levelCode}.${weakHint} Let us review your recent mistake pattern.`
+              : mode === 'exam_prep'
+                ? `Exam Prep (${levelCode}): Focus on task precision, cohesive connectors, and formal register. (Note: practice feedback is not an official exam score.)`
+                : `Great ${mode} practice in ${langName} (${levelCode})!${weakHint}`
+        }`,
+        teachingMode: mode,
+        socraticHint:
+          mode === 'practice' || mode === 'revision'
+            ? 'Before I show the full answer: check the time marker in your sentence—should the verb be present or past?'
+            : null,
+        correctedUserMessage: hasMistake ? message.replace(/\bi go yesterday\b/gi, 'I went yesterday').replace(/\b(he|she) go\b/gi, '$1 goes') : null,
+        mistakeBreakdown: hasMistake
+          ? {
+              exactError: 'Verb tense / agreement mismatch',
+              whyIncorrect: 'The verb form does not match the subject or time reference.',
+              correctedVersion: message.replace(/\bi go yesterday\b/gi, 'I went yesterday').replace(/\b(he|she) go\b/gi, '$1 goes'),
+              underlyingRule: 'Match third-person singular (-s/-es) in present simple, and use past simple for finished past time.',
+              newExample: 'Yesterday, she went to the library.',
+              verificationQuestion: 'How would you say "He go to work yesterday" correctly?',
+            }
+          : null,
+        grammarTip: `At ${levelCode}, verify subject-verb agreement and time expressions together.`,
         vocabularyHighlights: [
           {
-            term: 'practice',
-            meaning: 'repeated exercise to improve skill',
-            example: 'Daily practice builds lasting fluency.',
+            term: 'cohesion',
+            meaning: 'logical connection between ideas',
+            example: 'Connectors like "however" improve cohesion.',
           },
         ],
-        followUpQuestion: `Can you write one more sentence in ${langName} about what you plan to do tomorrow?`,
+        followUpQuestion: `Can you write one ${levelCode}-level sentence in ${langName} applying this rule?`,
+        updatedContextSummary: `Level ${levelCode}, mode=${mode}, weak=${weakAreas.map((w) => w.topic).join(', ') || 'none'}.`,
       }),
     };
   }

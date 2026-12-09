@@ -146,3 +146,162 @@ VALUES
   ((SELECT id FROM lang WHERE code='fr'), 'A1', 'comprendre', 'to understand', 'verb', '/kɔ̃.pʁɑ̃dʁ/', 'Je commence à comprendre le français.', 'I am starting to understand French.'),
   ((SELECT id FROM lang WHERE code='tr'), 'A1', 'günlük', 'daily', 'adjective', '/ɟynˈlyc/', 'Günlük pratik yapmak çok önemli.', 'Practicing daily is very important.')
 ON CONFLICT (language_id, term) DO NOTHING;
+-- Migration: 20261209001400_v1_1_english_a1_c2_curriculum_seed.sql
+-- Purpose: Validated English A1-C2 Curriculum across all 6 CEFR levels and 7 learning domains,
+--          plus IELTS/TOEFL exam-prep pathways with explicit non-official disclaimers.
+
+-- 1. Exam-prep & general learning goals
+INSERT INTO public.learning_goals (slug, title, description, recommended_minutes_per_day, sort_order, pathway_type, exam_disclaimer)
+VALUES
+  ('ielts_prep', 'IELTS Preparation', 'Academic reading, structured essay writing, and speaking coherence practice.', 30, 6, 'exam_prep',
+   'Preparation pathway only. Practice scores are automated estimates and do not represent an official IELTS band score.'),
+  ('toefl_prep', 'TOEFL Preparation', 'Integrated academic comprehension, formal grammar, and structured speaking.', 30, 7, 'exam_prep',
+   'Preparation pathway only. Practice scores are automated estimates and do not represent an official TOEFL iBT score.')
+ON CONFLICT (slug) DO UPDATE SET
+  title = EXCLUDED.title,
+  description = EXCLUDED.description,
+  pathway_type = EXCLUDED.pathway_type,
+  exam_disclaimer = EXCLUDED.exam_disclaimer;
+
+-- 2. English A1-C2 Curriculum Units, Learning Objectives, Lessons, Content, Exercises & Rich Vocabulary
+DO $$
+DECLARE
+  v_en_id UUID;
+  v_u_a1_gram UUID := '20000000-0000-0000-0000-000000000001';
+  v_u_a1_func UUID := '20000000-0000-0000-0000-000000000002';
+  v_u_a2_gram UUID := '20000000-0000-0000-0000-000000000003';
+  v_u_b1_read UUID := '20000000-0000-0000-0000-000000000004';
+  v_u_b2_writ UUID := '20000000-0000-0000-0000-000000000005';
+  v_u_c1_list UUID := '20000000-0000-0000-0000-000000000006';
+  v_u_c2_spkg UUID := '20000000-0000-0000-0000-000000000007';
+
+  v_l_a1_1 UUID := '30000000-0000-0000-0000-000000000001';
+  v_l_a1_2 UUID := '30000000-0000-0000-0000-000000000002';
+  v_l_a2_1 UUID := '30000000-0000-0000-0000-000000000003';
+  v_l_b1_1 UUID := '30000000-0000-0000-0000-000000000004';
+  v_l_b2_1 UUID := '30000000-0000-0000-0000-000000000005';
+  v_l_c1_1 UUID := '30000000-0000-0000-0000-000000000006';
+  v_l_c2_1 UUID := '30000000-0000-0000-0000-000000000007';
+
+  v_ex_a1_mc UUID := '40000000-0000-0000-0000-000000000001';
+  v_ex_a1_fb UUID := '40000000-0000-0000-0000-000000000002';
+  v_ex_a2_so UUID := '40000000-0000-0000-0000-000000000003';
+  v_ex_b1_ec UUID := '40000000-0000-0000-0000-000000000004';
+  v_ex_b2_wr UUID := '40000000-0000-0000-0000-000000000005';
+  v_ex_c1_li UUID := '40000000-0000-0000-0000-000000000006';
+  v_ex_c2_sp UUID := '40000000-0000-0000-0000-000000000007';
+BEGIN
+  SELECT id INTO v_en_id FROM public.languages WHERE code = 'en';
+
+  -- Curriculum Units across A1-C2 and all 7 domains
+  INSERT INTO public.curriculum_units (id, language_id, level_code, domain, title, description, order_index)
+  VALUES
+    (v_u_a1_gram, v_en_id, 'A1', 'grammar', 'Present Simple & Core Verb To Be', 'Build accurate foundational statements and questions.', 1),
+    (v_u_a1_func, v_en_id, 'A1', 'functional_communication', 'Everyday Introductions & Polite Requests', 'Greet people, order items, and ask basic questions.', 2),
+    (v_u_a2_gram, v_en_id, 'A2', 'grammar', 'Past Simple & Everyday Sequencing', 'Narrate past events clearly using regular and irregular verbs.', 3),
+    (v_u_b1_read, v_en_id, 'B1', 'reading', 'Workplace & Travel Comprehension', 'Analyze practical articles, notices, and main ideas.', 4),
+    (v_u_b2_writ, v_en_id, 'B2', 'writing', 'Structured Arguments & Professional Emails', 'Write cohesive paragraphs with clear transitions and register.', 5),
+    (v_u_c1_list, v_en_id, 'C1', 'listening', 'Nuanced Discussions & Implicit Meaning', 'Follow complex spoken arguments and implied viewpoints.', 6),
+    (v_u_c2_spkg, v_en_id, 'C2', 'speaking', 'Precision Rhetoric & Executive Synthesis', 'Articulate nuanced positions with idiomatic accuracy.', 7)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Learning Objectives
+  INSERT INTO public.learning_objectives (language_id, level_code, domain, objective_key, title, description)
+  VALUES
+    (v_en_id, 'A1', 'grammar', 'en_a1_present_simple', 'Present Simple 3rd Person & Routine', 'Use present simple accurately for daily habits and 3rd-person singular.'),
+    (v_en_id, 'A1', 'functional_communication', 'en_a1_polite_requests', 'Polite Requests & Greetings', 'Use would like / please / thank you in everyday interactions.'),
+    (v_en_id, 'A2', 'grammar', 'en_a2_past_simple', 'Past Simple Narrative Order', 'Form accurate past simple statements with standard word order.'),
+    (v_en_id, 'B1', 'reading', 'en_b1_present_perfect_vs_past', 'Present Perfect vs Past Simple', 'Distinguish finished past time from life experience / ongoing relevance.'),
+    (v_en_id, 'B2', 'writing', 'en_b2_cohesive_argument', 'Cohesive Argumentation', 'Link contrasting ideas using cohesive devices in structured writing.'),
+    (v_en_id, 'C1', 'listening', 'en_c1_inference_listening', 'Listening for Implicit Stance', 'Identify speaker attitude and qualifiers in complex audio scripts.'),
+    (v_en_id, 'C2', 'speaking', 'en_c2_nuanced_synthesis', 'Nuanced Spoken Synthesis', 'Deliver concise, high-register spoken summaries with hedging.')
+  ON CONFLICT (language_id, objective_key) DO NOTHING;
+
+  -- Catalog Lessons (A1 -> C2)
+  INSERT INTO public.lessons (id, language_id, unit_id, level_code, domain, lesson_type, title, objective, estimated_minutes, order_index, is_ai_generated, is_catalog_template, is_published)
+  VALUES
+    (v_l_a1_1, v_en_id, v_u_a1_gram, 'A1', 'grammar', 'grammar', 'A1: Daily Routines & Present Simple', 'Use present simple verbs accurately with I/you/he/she.', 8, 1, FALSE, TRUE, TRUE),
+    (v_l_a1_2, v_en_id, v_u_a1_func, 'A1', 'functional_communication', 'vocabulary', 'A1: Polite Requests at a Cafe', 'Order politely and use everyday courtesy phrases.', 8, 2, FALSE, TRUE, TRUE),
+    (v_l_a2_1, v_en_id, v_u_a2_gram, 'A2', 'grammar', 'grammar', 'A2: Talking About Yesterday', 'Construct past simple sentences with accurate word order.', 10, 3, FALSE, TRUE, TRUE),
+    (v_l_b1_1, v_en_id, v_u_b1_read, 'B1', 'reading', 'reading', 'B1: Present Perfect vs. Past Simple', 'Spot and correct tense mismatches in workplace contexts.', 12, 4, FALSE, TRUE, TRUE),
+    (v_l_b2_1, v_en_id, v_u_b2_writ, 'B2', 'writing', 'writing', 'B2: Writing Balanced Opinion Paragraphs', 'Write a cohesive paragraph weighing pros and cons.', 15, 5, FALSE, TRUE, TRUE),
+    (v_l_c1_1, v_en_id, v_u_c1_list, 'C1', 'listening', 'listening', 'C1: Detecting Hedging & Speaker Stance', 'Interpret nuanced spoken commentary and qualifiers.', 12, 6, FALSE, TRUE, TRUE),
+    (v_l_c2_1, v_en_id, v_u_c2_spkg, 'C2', 'speaking', 'speaking', 'C2: Executive Summary & Persuasion', 'Synthesize complex trade-offs fluently in spoken English.', 15, 7, FALSE, TRUE, TRUE)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Prerequisites chain (A1_2 -> A2_1 -> B1_1 -> B2_1 -> C1_1 -> C2_1)
+  INSERT INTO public.lesson_prerequisites (lesson_id, prerequisite_lesson_id)
+  VALUES
+    (v_l_a1_2, v_l_a1_1),
+    (v_l_a2_1, v_l_a1_1),
+    (v_l_b1_1, v_l_a2_1),
+    (v_l_b2_1, v_l_b1_1),
+    (v_l_c1_1, v_l_b2_1),
+    (v_l_c2_1, v_l_c1_1)
+  ON CONFLICT (lesson_id, prerequisite_lesson_id) DO NOTHING;
+
+  -- Lesson Contents
+  INSERT INTO public.lesson_content (lesson_id, content_type, title, body, translation, order_index)
+  VALUES
+    (v_l_a1_1, 'grammar_rule', 'Present Simple Rule', 'Use the base verb for I/you/we/they (I work), and add -s or -es for he/she/it (She works, He goes).', NULL, 1),
+    (v_l_a1_2, 'dialogue', 'At the Cafe', 'A: Good morning! What would you like? B: I would like a coffee, please.', NULL, 1),
+    (v_l_a2_1, 'explanation', 'Past Simple Word Order', 'English statements follow Subject + Past Verb + Object + Time (We visited the museum yesterday).', NULL, 1),
+    (v_l_b1_1, 'reading_passage', 'Project Update', 'Our team has completed the design phase, and yesterday we sent the prototype to the client.', NULL, 1),
+    (v_l_b2_1, 'tip', 'Cohesive Connectors', 'Use "However", "On the other hand", and "Consequently" to signal logical relationships.', NULL, 1),
+    (v_l_c1_1, 'audio_script', 'Policy Briefing', 'While the proposal ostensibly reduces overhead, it arguably overlooks long-term retention risks.', NULL, 1),
+    (v_l_c2_1, 'explanation', 'Precision Hedging', 'At C2, balance decisiveness with nuance: "Notwithstanding short-term volatility, the structural thesis holds."', NULL, 1)
+  ON CONFLICT DO NOTHING;
+
+  -- Exercises covering deterministic + AI-evaluated types
+  INSERT INTO public.exercises (id, lesson_id, skill_area, exercise_type, prompt, instruction, learning_objective, correct_answer, explanation, cefr_level, difficulty, order_index)
+  VALUES
+    (v_ex_a1_mc, v_l_a1_1, 'grammar', 'multiple_choice',
+     'Choose the correct verb: "My brother ___ to work by train."', 'Select the right present simple form.',
+     'en_a1_present_simple', 'goes', 'Third-person singular (my brother = he) takes -es: goes.', 'A1', 1, 1),
+    (v_ex_a1_fb, v_l_a1_1, 'vocabulary', 'fill_blank',
+     'Complete the sentence: "I drink ___ every morning." (coffee)', 'Type the missing noun.',
+     'en_a1_present_simple', 'coffee', '"coffee" completes the everyday morning routine.', 'A1', 1, 2),
+    (v_ex_a2_so, v_l_a2_1, 'grammar', 'sentence_order',
+     'Order the words into a correct past sentence: "yesterday / visited / we / museum / the"', 'Write the complete sentence.',
+     'en_a2_past_simple', 'We visited the museum yesterday', 'Subject + verb + object + time expression.', 'A2', 2, 1),
+    (v_ex_b1_ec, v_l_b1_1, 'grammar', 'error_correction',
+     'Correct the tense error: "I have seen that movie last week."', 'Rewrite the sentence accurately.',
+     'en_b1_present_perfect_vs_past', 'I saw that movie last week.', 'Specific finished time ("last week") requires Past Simple, not Present Perfect.', 'B1', 3, 1),
+    (v_ex_b2_wr, v_l_b2_1, 'writing', 'writing_prompt',
+     'Write 3 sentences comparing remote work and office work using a contrast connector.', 'Write a cohesive mini-paragraph.',
+     'en_b2_cohesive_argument', 'Remote work increases flexibility; however, in-person collaboration can strengthen team alignment.', 'Use contrast connectors accurately.', 'B2', 3, 1),
+    (v_ex_c1_li, v_l_c1_1, 'listening', 'listening_comprehension',
+     'In the briefing ("While the proposal ostensibly reduces overhead, it arguably overlooks long-term retention risks"), what is the speaker''s stance?', 'Choose the best interpretation.',
+     'en_c1_inference_listening', 'Cautiously skeptical of unexamined long-term risks', '"Ostensibly" and "arguably overlooks" signal skepticism.', 'C1', 4, 1),
+    (v_ex_c2_sp, v_l_c2_1, 'speaking', 'speaking_prompt',
+     'Summarize in 2-3 spoken sentences why adaptability matters more than rote memorization in modern careers.', 'Speak or type your response.',
+     'en_c2_nuanced_synthesis', 'Adaptability enables professionals to transfer core principles across rapidly evolving tools and contexts.', 'Demonstrate concise synthesis and formal register.', 'C2', 5, 1)
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.exercise_options (exercise_id, option_text, is_correct, order_index)
+  VALUES
+    (v_ex_a1_mc, 'go', FALSE, 1),
+    (v_ex_a1_mc, 'goes', TRUE, 2),
+    (v_ex_a1_mc, 'going', FALSE, 3),
+    (v_ex_a1_mc, 'is go', FALSE, 4),
+    (v_ex_c1_li, 'Fully enthusiastic about immediate savings', FALSE, 1),
+    (v_ex_c1_li, 'Cautiously skeptical of unexamined long-term risks', TRUE, 2),
+    (v_ex_c1_li, 'Indifferent to financial outcomes', FALSE, 3)
+  ON CONFLICT DO NOTHING;
+
+  -- Rich Vocabulary Items across A1-C2
+  INSERT INTO public.vocabulary (language_id, level_code, term, translation_en, definition, contextual_usage, part_of_speech, phonetic, example_sentence, example_translation, synonyms_json, common_mistakes_json, difficulty)
+  VALUES
+    (v_en_id, 'A1', 'commute', 'travel to work', 'To travel regularly between home and work or school.', 'Everyday work routine', 'verb', '/kəˈmjuːt/', 'I commute to the office by train.', 'İşe trenle gidip geliyorum.', '["travel"]'::jsonb, '["Saying commute to home instead of commute home"]'::jsonb, 1),
+    (v_en_id, 'A2', 'itinerary', 'travel plan', 'A planned route or schedule for a journey.', 'Travel planning', 'noun', '/aɪˈtɪnəreri/', 'We reviewed our itinerary before the flight.', 'Uçuştan önce seyahat planımızı gözden geçirdik.', '["schedule","route"]'::jsonb, '["Misspelling as itinery"]'::jsonb, 2),
+    (v_en_id, 'B1', 'collaborate', 'work together', 'To work jointly with others on an activity or project.', 'Teamwork and meetings', 'verb', '/kəˈlæbəreɪt/', 'Engineers and designers collaborate closely.', 'Mühendisler ve tasarımcılar yakın iş birliği yapar.', '["cooperate","partner"]'::jsonb, '["Using collaborate someone instead of collaborate with someone"]'::jsonb, 3),
+    (v_en_id, 'B2', 'nevertheless', 'however / in spite of that', 'In spite of that; notwithstanding; all the same.', 'Formal contrast in writing', 'adverb', '/ˌnevərðəˈles/', 'The deadline was tight; nevertheless, we delivered on time.', 'Süre dardı; yine de zamanında teslim ettik.', '["however","nonetheless"]'::jsonb, '["Joining two independent clauses with only a comma before nevertheless"]'::jsonb, 3),
+    (v_en_id, 'C1', 'ostensibly', 'apparently / on the surface', 'Stated or appearing to be true, though not necessarily so.', 'Analytical reading & critique', 'adverb', '/ɒˈstensəbli/', 'The policy was ostensibly designed to simplify onboarding.', 'Politika görünüşte işe alımı basitleştirmek için tasarlanmıştı.', '["apparently","seemingly"]'::jsonb, '["Confusing ostensibly with obviously"]'::jsonb, 4),
+    (v_en_id, 'C2', 'ubiquitous', 'found everywhere', 'Present, appearing, or found everywhere.', 'Academic & executive discourse', 'adjective', '/juːˈbɪkwɪtəs/', 'Cloud computing has become ubiquitous in enterprise software.', 'Bulut bilişim kurumsal yazılımda her yerde bulunur hale geldi.', '["omnipresent","pervasive"]'::jsonb, '["Using with redundant modifiers like very ubiquitous"]'::jsonb, 5)
+  ON CONFLICT (language_id, term) DO UPDATE SET
+    definition = EXCLUDED.definition,
+    contextual_usage = EXCLUDED.contextual_usage,
+    synonyms_json = EXCLUDED.synonyms_json,
+    common_mistakes_json = EXCLUDED.common_mistakes_json,
+    difficulty = EXCLUDED.difficulty;
+END $$;
