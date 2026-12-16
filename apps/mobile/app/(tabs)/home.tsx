@@ -175,6 +175,13 @@ export default function HomeScreen() {
             : `Practice vocabulary, writing, speaking, and AI conversation at your ${currentLevel} level.`}
         </Text>
         <View style={{ gap: SPACING.xs }}>
+          {recsQuery.data?.context?.recommendedNextLesson ? (
+            <Button
+              title={`Next Curriculum: ${recsQuery.data.context.recommendedNextLesson.title}`}
+              variant="primary"
+              onPress={() => router.push(`/lesson/${recsQuery.data!.context.recommendedNextLesson!.id}`)}
+            />
+          ) : null}
           <Button
             title={`Vocabulary SRS (${recsQuery.data?.context?.dueVocabCount ?? 0} due)`}
             variant="secondary"

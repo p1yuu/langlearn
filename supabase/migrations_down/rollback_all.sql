@@ -1,5 +1,7 @@
--- Reversible rollback script for LangLearn V1 + V1.1 migrations (reverse order)
+-- Reversible rollback script for LangLearn V1 + V1.1 + V1.2 migrations (reverse order)
 
+DROP FUNCTION IF EXISTS public.is_lesson_unlocked_for_user(UUID, UUID);
+DROP TABLE IF EXISTS public.content_validation_reports CASCADE;
 DROP VIEW IF EXISTS public.exercise_options_public;
 DROP VIEW IF EXISTS public.exercises_public;
 DROP VIEW IF EXISTS public.placement_questions_public;

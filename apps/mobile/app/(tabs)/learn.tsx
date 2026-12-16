@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CEFR_LEVELS } from '@langlearn/shared';
 import {
   Badge,
   Button,
@@ -25,7 +26,8 @@ export default function LearnPlanScreen() {
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const { activeLanguageCode, selectedGoalSlug, dailyGoalMinutes, estimatedLevel } = useAppStore();
-  const [tab, setTab] = useState<'plan' | 'catalog'>('plan');
+  const [tab, setTab] = useState<'plan' | 'catalog'>('catalog');
+  const [cefrFilter, setCefrFilter] = useState<string>('ALL');
   const [regenerating, setRegenerating] = useState(false);
   const [regenError, setRegenError] = useState<string | null>(null);
 
@@ -96,48 +98,100 @@ export default function LearnPlanScreen() {
             description="Use My Learning Plan for AI-tailored lessons in this language."
           />
         ) : (
-          catalogUnits.map((unit: Record<string, unknown>) => {
-            const lessons = Array.isArray(unit.lessons) ? (unit.lessons as Record<string, unknown>[]) : [];
-            return (
-              <Card key={String(unit.id)}>
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.modTitle, { color: colors.text }]}>{String(unit.title)}</Text>
-                  <Badge label={`${String(unit.level_code)} • ${String(unit.domain).replace('_', ' ')}`} />
-                </View>
-                <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{String(unit.description)}</Text>
-                {lessons.map((l) => {
-                  const unlocked = Boolean(l.unlocked);
-                  const completed = Boolean(l.completed);
-                  return (
-                    <Pressable
-                      key={String(l.id)}
-                      disabled={!unlocked}
-                      onPress={() => router.push(`/lesson/${String(l.id)}`)}
-                      style={[
-                        styles.lessonRow,
-                        {
-                          backgroundColor: colors.surfaceElevated,
-                          borderColor: completed ? colors.success : colors.border,
-                          opacity: unlocked ? 1 : 0.55,
-                        },
-                      ]}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: colors.text, fontWeight: '700' }}>{String(l.title)}</Text>
-                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                          {String(l.objective)}
-                        </Text>
-                      </View>
-                      <Badge
-                        label={completed ? 'Done' : unlocked ? 'Open' : 'Locked'}
-                        tone={completed ? 'success' : unlocked ? 'primary' : 'neutral'}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </Card>
-            );
-          })
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {(['ALL', ...CEFR_LEVELS] as const).map((lvl) => {
+                const active = cefrFilter === lvl;
+                return (
+                  <Pressable
+                    key={lvl}
+                    onPress={() => setCefrFilter(lvl)}
+                    style={[
+                      styles.filterPill,
+                      {
+                        backgroundColor: active ? colors.primary : colors.surfaceElevated,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: active ? colors.primaryText : colors.text, fontWeight: '700', fontSize: 12 }}>
+                      {lvl}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {catalogUnits
+              .filter((u: Record<string, unknown>) => cefrFilter === 'ALL' || u.level_code === cefrFilter)
+              .map((unit: Record<string, unknown>) => {
+                const lessons = Array.isArray(unit.lessons) ? (unit.lessons as Record<string, unknown>[]) : [];
+                const commonMistakes = Array.isArray(unit.common_mistakes_json)
+                  ? (unit.common_mistakes_json as string[])
+                  : [];
+                return (
+                  <Card key={String(unit.id)}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.modTitle, { color: colors.text }]}>{String(unit.title)}</Text>
+                      <Badge label={`${String(unit.level_code)} • ${String(unit.domain).replace(/_/g, ' ')}`} />
+                    </View>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{String(unit.description)}</Text>
+                    {unit.scenario_tag ? (
+                      <Badge label={`Scenario: ${String(unit.scenario_tag).replace(/_/g, ' ')}`} tone="neutral" />
+                    ) : null}
+                    {unit.teaching_explanation ? (
+                      <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                        Focus: {String(unit.teaching_explanation)}
+                      </Text>
+                    ) : null}
+                    {commonMistakes.length > 0 ? (
+                      <Text style={{ color: colors.warning, fontSize: 12 }}>
+                        Watch out: {commonMistakes[0]}
+                      </Text>
+                    ) : null}
+                    {lessons.map((l) => {
+                      const unlocked = Boolean(l.unlocked);
+                      const passed = Boolean(l.passed);
+                      const completed = Boolean(l.completed);
+                      return (
+                        <Pressable
+                          key={String(l.id)}
+                          disabled={!unlocked}
+                          onPress={() => router.push(`/lesson/${String(l.id)}`)}
+                          style={[
+                            styles.lessonRow,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: passed ? colors.success : colors.border,
+                              opacity: unlocked ? 1 : 0.55,
+                            },
+                          ]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: colors.text, fontWeight: '700' }}>{String(l.title)}</Text>
+                            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                              {String(l.objective)} (Pass: ≥{String(l.min_pass_score ?? 70)}%)
+                            </Text>
+                          </View>
+                          <Badge
+                            label={
+                              passed
+                                ? `Passed (${Math.round(Number(l.score ?? 100))}%)`
+                                : completed
+                                  ? 'Retry (<70%)'
+                                  : unlocked
+                                    ? 'Open'
+                                    : 'Locked'
+                            }
+                            tone={passed ? 'success' : completed ? 'warning' : unlocked ? 'primary' : 'neutral'}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </Card>
+                );
+              })}
+          </>
         )
       ) : !curriculum ? (
         <EmptyState
@@ -219,6 +273,8 @@ export default function LearnPlanScreen() {
 const styles = StyleSheet.create({
   tabRow: { flexDirection: 'row', gap: SPACING.sm },
   tabBtn: { flex: 1, paddingVertical: 10, borderRadius: RADII.md, borderWidth: 1, alignItems: 'center' },
+  filterRow: { flexDirection: 'row', gap: SPACING.xs },
+  filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADII.full, borderWidth: 1 },
   pathTitle: { fontSize: 20, fontWeight: '800' },
   modTitle: { fontSize: 16, fontWeight: '700', flex: 1 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },

@@ -287,6 +287,8 @@ export async function fetchRecommendationsAndContext(languageCode: LanguageCode)
       weakAreas: { skill: string; topic: string; mistakes: number }[];
       skillMastery: { skill: string; score: number; difficulty: number }[];
       dueVocabCount: number;
+      recommendedNextLesson?: { id: string; title: string; levelCode: string } | null;
+      memorizationVsUnderstandingRisk?: boolean;
     };
   }>;
 }
@@ -305,10 +307,13 @@ export async function fetchCatalogCurriculum(languageCode: LanguageCode) {
       .eq('is_published', true)
       .order('order_index'),
     supabase.from('lesson_prerequisites').select('*'),
-    supabase.from('user_lesson_progress').select('lesson_id, status'),
+    supabase.from('user_lesson_progress').select('lesson_id, status, score'),
   ]);
 
-  const doneIds = new Set((progress ?? []).filter((p) => p.status === 'completed').map((p) => p.lesson_id));
+  const progressMap = new Map(
+    (progress ?? []).map((p) => [p.lesson_id, { status: p.status, score: Number(p.score ?? 0) }])
+  );
+  const lessonMinPass = new Map((lessons ?? []).map((l) => [l.id, Number(l.min_pass_score ?? 70)]));
   const prereqMap = new Map<string, string[]>();
   for (const pr of prereqs ?? []) {
     const arr = prereqMap.get(pr.lesson_id) ?? [];
@@ -322,8 +327,21 @@ export async function fetchCatalogCurriculum(languageCode: LanguageCode) {
       .filter((l) => l.unit_id === u.id)
       .map((l) => {
         const reqIds = prereqMap.get(l.id) ?? [];
-        const unlocked = reqIds.every((id) => doneIds.has(id));
-        return { ...l, completed: doneIds.has(l.id), unlocked };
+        const unlocked = reqIds.every((id) => {
+          const p = progressMap.get(id);
+          const minPass = lessonMinPass.get(id) ?? 70;
+          return p?.status === 'completed' && p.score >= minPass;
+        });
+        const ownProg = progressMap.get(l.id);
+        const minOwn = Number(l.min_pass_score ?? 70);
+        const passed = ownProg?.status === 'completed' && ownProg.score >= minOwn;
+        return {
+          ...l,
+          completed: ownProg?.status === 'completed',
+          passed,
+          score: ownProg?.score ?? null,
+          unlocked,
+        };
       }),
   }));
 }

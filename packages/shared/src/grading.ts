@@ -4,8 +4,11 @@ export const OBJECTIVE_EXERCISE_TYPES = new Set<ExerciseType | string>([
   'multiple_choice',
   'fill_blank',
   'sentence_order',
+  'word_ordering',
+  'sentence_transformation',
   'error_correction',
   'vocabulary_recall',
+  'contextual_vocabulary',
   'reading_comprehension',
   'listening_comprehension',
 ]);

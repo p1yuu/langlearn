@@ -10,6 +10,9 @@ export interface CompactStudentContext {
   recentMistakes: { topic: string; userInput: string; expected: string }[];
   skillMastery: { skill: string; score: number; difficulty: number }[];
   dueVocabCount: number;
+  prerequisiteGaps: { lessonTitle: string; levelCode: string }[];
+  recommendedNextLesson: { id: string; title: string; levelCode: string } | null;
+  memorizationVsUnderstandingRisk: boolean;
 }
 
 export async function buildCompactStudentContext(
@@ -25,6 +28,8 @@ export async function buildCompactStudentContext(
     { data: mistakeRows },
     { data: masteryRows },
     { count: dueCount },
+    { data: catalogLessons },
+    { data: prereqs },
   ] = await Promise.all([
     serviceClient
       .from('user_language_profiles')
@@ -41,7 +46,7 @@ export async function buildCompactStudentContext(
       .maybeSingle(),
     serviceClient
       .from('user_lesson_progress')
-      .select('id')
+      .select('lesson_id, status, score')
       .eq('user_id', userId)
       .eq('status', 'completed'),
     serviceClient
@@ -71,11 +76,60 @@ export async function buildCompactStudentContext(
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId)
       .lte('next_review_at', new Date().toISOString()),
+    serviceClient
+      .from('lessons')
+      .select('id, title, level_code, min_pass_score')
+      .eq('language_id', languageId)
+      .eq('is_catalog_template', true)
+      .eq('is_published', true)
+      .order('order_index', { ascending: true }),
+    serviceClient.from('lesson_prerequisites').select('lesson_id, prerequisite_lesson_id'),
   ]);
 
   const goalObj = Array.isArray(langProf?.learning_goals)
     ? langProf.learning_goals[0]
     : langProf?.learning_goals;
+
+  const passedIds = new Set(
+    (completedRows ?? [])
+      .filter((r) => Number(r.score ?? 0) >= 70)
+      .map((r) => r.lesson_id)
+  );
+  const prereqMap = new Map<string, string[]>();
+  for (const pr of prereqs ?? []) {
+    const arr = prereqMap.get(pr.lesson_id) ?? [];
+    arr.push(pr.prerequisite_lesson_id);
+    prereqMap.set(pr.lesson_id, arr);
+  }
+
+  const lessonById = new Map((catalogLessons ?? []).map((l) => [l.id, l]));
+  const prerequisiteGaps: { lessonTitle: string; levelCode: string }[] = [];
+  let recommendedNextLesson: { id: string; title: string; levelCode: string } | null = null;
+
+  for (const l of catalogLessons ?? []) {
+    if (passedIds.has(l.id)) continue;
+    const reqs = prereqMap.get(l.id) ?? [];
+    const missingReqs = reqs.filter((id) => !passedIds.has(id));
+    if (missingReqs.length === 0 && !recommendedNextLesson) {
+      recommendedNextLesson = { id: l.id, title: l.title, levelCode: l.level_code };
+    }
+    for (const mId of missingReqs) {
+      const mLesson = lessonById.get(mId);
+      if (mLesson && prerequisiteGaps.length < 3) {
+        prerequisiteGaps.push({ lessonTitle: mLesson.title, levelCode: mLesson.level_code });
+      }
+    }
+  }
+
+  const skillMastery = (masteryRows ?? []).map((s) => ({
+    skill: s.skill_area,
+    score: Number(s.mastery_score),
+    difficulty: s.difficulty_level,
+  }));
+  const vocabScore = skillMastery.find((s) => s.skill === 'vocabulary')?.score ?? 0;
+  const grammarScore = skillMastery.find((s) => s.skill === 'grammar')?.score ?? 0;
+  const writingScore = skillMastery.find((s) => s.skill === 'writing')?.score ?? 0;
+  const memorizationVsUnderstandingRisk = vocabScore >= 65 && (grammarScore < 50 || (writingScore > 0 && writingScore < 50));
 
   return {
     currentLevel: langProf?.current_level_code ?? 'A1',
@@ -93,12 +147,11 @@ export async function buildCompactStudentContext(
       userInput: m.user_input,
       expected: m.expected_output,
     })),
-    skillMastery: (masteryRows ?? []).map((s) => ({
-      skill: s.skill_area,
-      score: Number(s.mastery_score),
-      difficulty: s.difficulty_level,
-    })),
+    skillMastery,
     dueVocabCount: dueCount ?? 0,
+    prerequisiteGaps,
+    recommendedNextLesson,
+    memorizationVsUnderstandingRisk,
   };
 }
 

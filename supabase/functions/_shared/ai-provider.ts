@@ -637,13 +637,18 @@ class MockAiProvider implements AiProvider {
       };
     }
 
-    // ai_tutor (AI Teacher 2.0)
+    // ai_tutor (AI Teacher 2.0 + Curriculum Readiness)
     const message = String(p.message ?? '').trim();
     const levelCode = String(p.levelCode ?? 'A1');
     const langName = String(p.languageName ?? 'English');
     const mode = String(p.mode ?? 'explain');
     const weakAreas = (p.weakAreas as Array<{ skill: string; topic: string }>) ?? [];
+    const recommendedNext = p.recommendedNextLesson as { title?: string; levelCode?: string } | null | undefined;
+    const memRisk = Boolean(p.memorizationVsUnderstandingRisk);
+    const asksAdvanced = /\b(inversion|subjunctive|c2|c1)\b/i.test(message) && (levelCode === 'A1' || levelCode === 'A2');
     const weakHint = weakAreas.length ? ` Focusing on your weak area: ${weakAreas[0].topic}.` : '';
+    const recHint = recommendedNext?.title ? ` Recommended next lesson: "${recommendedNext.title}".` : '';
+    const memHint = memRisk ? ' Let us test this rule in a real sentence rather than memorizing a word list.' : '';
     const hasMistake = /\bi go yesterday\b|\bhe go\b|\bshe go\b/i.test(message);
 
     return {
@@ -651,15 +656,17 @@ class MockAiProvider implements AiProvider {
       model: this.model,
       tokensUsed: 250,
       content: JSON.stringify({
-        reply: `[${mode.toUpperCase()} • ${levelCode}] ${
-          mode === 'explain' || mode === 'grammar'
-            ? `At ${levelCode}, let us break down this ${langName} concept step by step.${weakHint}`
-            : mode === 'revision'
-              ? `Revision session for ${levelCode}.${weakHint} Let us review your recent mistake pattern.`
-              : mode === 'exam_prep'
-                ? `Exam Prep (${levelCode}): Focus on task precision, cohesive connectors, and formal register. (Note: practice feedback is not an official exam score.)`
-                : `Great ${mode} practice in ${langName} (${levelCode})!${weakHint}`
-        }`,
+        reply: asksAdvanced
+          ? `[${mode.toUpperCase()} • ${levelCode}] That is an advanced C1/C2 structure beyond your current ${levelCode} readiness. Let us master the prerequisite ${levelCode} foundation first.${recHint}`
+          : `[${mode.toUpperCase()} • ${levelCode}] ${
+              mode === 'explain' || mode === 'grammar'
+                ? `At ${levelCode}, let us break down this ${langName} concept step by step.${weakHint}${memHint}${recHint}`
+                : mode === 'revision'
+                  ? `Revision session for ${levelCode}.${weakHint} Let us review your recent mistake pattern.${recHint}`
+                  : mode === 'exam_prep'
+                    ? `Exam Prep (${levelCode}): Focus on task precision, cohesive connectors, and formal register. (Note: practice feedback is not an official exam score.)`
+                    : `Great ${mode} practice in ${langName} (${levelCode})!${weakHint}${memHint}${recHint}`
+            }`,
         teachingMode: mode,
         socraticHint:
           mode === 'practice' || mode === 'revision'

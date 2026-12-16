@@ -45,7 +45,7 @@ export default function LessonScreen() {
   const [scores, setScores] = useState<number[]>([]);
   const [completing, setCompleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [completedResult, setCompletedResult] = useState<{ xp: number; streak: number } | null>(null);
+  const [completedResult, setCompletedResult] = useState<{ xp: number; streak: number; score: number; passed: boolean } | null>(null);
 
   const lessonQuery = useQuery({
     queryKey: ['lesson', id],
@@ -108,9 +108,12 @@ export default function LessonScreen() {
       const xpEarned = Math.max(15, Math.round(avgScore * 0.4));
       const res = await completeLesson(String(lesson.id), avgScore, xpEarned);
       const row = Array.isArray(res) ? res[0] : res;
+      const minPass = Number(lesson.min_pass_score ?? 70);
       setCompletedResult({
         xp: xpEarned,
         streak: Number(row?.new_streak ?? 1),
+        score: avgScore,
+        passed: avgScore >= minPass,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['curriculum'] }),
@@ -127,14 +130,22 @@ export default function LessonScreen() {
   if (completedResult) {
     return (
       <Screen>
-        <Badge label="Lesson Complete" tone="success" />
+        <Badge
+          label={completedResult.passed ? 'Mastery Gate Passed' : 'Review Recommended'}
+          tone={completedResult.passed ? 'success' : 'warning'}
+        />
         <Text style={[styles.title, { color: colors.text }]}>{String(lesson.title)}</Text>
         <Card>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700' }}>
-            +{completedResult.xp} XP earned
+            Score: {completedResult.score}% • +{completedResult.xp} XP
           </Text>
           <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
             Current streak: {completedResult.streak} day(s)
+          </Text>
+          <Text style={{ color: completedResult.passed ? colors.success : colors.warning, fontSize: 13 }}>
+            {completedResult.passed
+              ? 'Next dependent lesson unlocked.'
+              : 'Score at least 70% to unlock the next dependent lesson.'}
           </Text>
         </Card>
         <Button title="Back to Learning Plan" onPress={() => router.replace('/(tabs)/learn')} />
