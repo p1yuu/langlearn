@@ -9,7 +9,8 @@ export type AiTaskType =
   | 'answer_evaluate'
   | 'ai_tutor'
   | 'writing_evaluate'
-  | 'speaking_evaluate';
+  | 'speaking_evaluate'
+  | 'onboarding_conversation';
 
 export const PROMPT_VERSIONS: Record<AiTaskType, string> = {
   placement_assess: 'v1.1-placement',
@@ -19,6 +20,7 @@ export const PROMPT_VERSIONS: Record<AiTaskType, string> = {
   ai_tutor: 'v1.1-teacher2',
   writing_evaluate: 'v1.1-writing',
   speaking_evaluate: 'v1.1-speaking',
+  onboarding_conversation: 'v1.2-onboarding',
 };
 
 export function estimateCostUsd(model: string, tokensUsed: number): number {
@@ -678,6 +680,49 @@ class MockAiProvider implements AiProvider {
             words >= 8
               ? 'Natural spoken response with clear structure. Try adding one specific example next time.'
               : 'Try speaking in a full 1–2 sentence response to build spoken fluency.',
+        }),
+      };
+    }
+
+    if (req.task === 'onboarding_conversation') {
+      const message = String(p.message ?? '').trim();
+      const current = (p.profile ?? {}) as Record<string, unknown>;
+      const lower = message.toLowerCase();
+      const patch: Record<string, unknown> = {};
+      if (!current.objective && message) patch.objective = message;
+      if (!current.professionalDomain && /software|developer|engineer|doctor|nurse|business|finance|teacher|student|design|yazılım|mühendis|doktor|öğrenci/i.test(message)) patch.professionalDomain = message;
+      if (!current.dailyMinutes && /\b(10|15|20|25|30|45|60)\s*(minute|min|dakika)/i.test(message)) patch.dailyMinutes = Number(lower.match(/\b(10|15|20|25|30|45|60)\b/)?.[1] ?? 15);
+      const currentSkillPriorities = current.skillPriorities as Record<string, unknown> | undefined;
+      const skillSignal = /speaking|konuşma|konuşmak|listening|dinleme|dinlemek|writing|yazma|yazmak|reading|okuma|okumak/i;
+      if (Boolean(current.dailyMinutes) && (!currentSkillPriorities || Object.keys(currentSkillPriorities).length === 0) && skillSignal.test(message)) {
+        patch.skillPriorities = {
+          speaking: /speaking|konuşma|konuşmak/i.test(message) ? 1 : 0,
+          listening: /listening|dinleme|dinlemek/i.test(message) ? 1 : 0,
+          reading: /reading|okuma|okumak/i.test(message) ? 1 : 0,
+          writing: /writing|yazma|yazmak/i.test(message) ? 1 : 0,
+        };
+      }
+      const merged = { ...current, ...patch };
+      const complete = Boolean(merged.objective && merged.professionalDomain && merged.dailyMinutes && merged.skillPriorities && Object.keys(merged.skillPriorities as Record<string, unknown>).length > 0);
+      const answered = [merged.objective, merged.professionalDomain, merged.dailyMinutes, Object.keys((merged.skillPriorities ?? {}) as Record<string, unknown>).length > 0].filter(Boolean).length;
+      const questions = [
+        'İngilizce öğrenmek istemenin en önemli nedeni ne?',
+        'Günlük hayatında veya işinde hangi alanla ilgili İngilizceye ihtiyacın var?',
+        'Her gün gerçekçi olarak kaç dakika ayırabilirsin?',
+        'Önceliğin hangisi: konuşma, dinleme, okuma veya yazma?',
+      ];
+      const nextQuestion = complete ? 'Profilini hazırladım. Özetini kontrol edip onaylamak ister misin?' : questions[Math.min(answered, questions.length - 1)];
+      return {
+        provider: this.name,
+        model: this.model,
+        tokensUsed: 180,
+        content: JSON.stringify({
+          reply: complete ? 'Harika, verdiğin bilgilere göre sana özel bir başlangıç profili hazırladım.' : nextQuestion,
+          nextQuestion,
+          profilePatch: patch,
+          profile: merged,
+          isComplete: complete,
+          summary: complete ? `Hedefin ${String(merged.objective)}, alanın ${String(merged.professionalDomain)} ve günlük ${String(merged.dailyMinutes)} dakika.` : null,
         }),
       };
     }

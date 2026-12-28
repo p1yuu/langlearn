@@ -72,6 +72,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)/register" options={{ title: 'Create Account' }} />
         <Stack.Screen name="(auth)/forgot-password" options={{ title: 'Reset Password' }} />
         <Stack.Screen name="onboarding/language" options={{ title: 'Choose Language' }} />
+        <Stack.Screen name="onboarding/conversation" options={{ title: 'Meet Lango' }} />
         <Stack.Screen name="onboarding/goals" options={{ title: 'Learning Goals' }} />
         <Stack.Screen name="onboarding/placement" options={{ title: 'Placement Assessment' }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

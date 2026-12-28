@@ -54,7 +54,7 @@ export default function RegisterScreen() {
     }
     if (data.session) {
       void trackActivationEvent('registration_completed', 'milestone', { interfaceLocale });
-      router.replace('/onboarding/language');
+      router.replace('/onboarding/conversation');
     } else {
       setInfoMessage('Account created. Check your email to confirm, then sign in to continue. If you do not see it, check spam or use password recovery.');
     }

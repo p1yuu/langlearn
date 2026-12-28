@@ -254,7 +254,15 @@ export async function completeLesson(lessonId: string, score: number, xpEarned: 
     p_xp_earned: xpEarned,
     p_minutes_practiced: 10,
   });
-  if (error) throw error;
+  if (error) {
+    if (error.message.includes('PREREQUISITE_NOT_MET')) {
+      throw new Error('Complete the previous lesson with the required score before continuing.');
+    }
+    if (error.message.includes('INVALID_SCORE')) {
+      throw new Error('The lesson score is invalid. Please try the lesson again.');
+    }
+    throw error;
+  }
   void trackActivationEvent('first_lesson_completed', 'milestone', { lessonId, score, xpEarned });
   return data;
 }
@@ -274,6 +282,41 @@ export async function sendAiTutorMessage(params: {
   }>('ai-tutor', params);
   void trackActivationEvent('first_ai_tutor_interaction', 'milestone', { languageCode: params.languageCode, mode: params.mode, provider: result.provider });
   return result;
+}
+
+export type ConversationalLearnerProfile = {
+  nativeLanguage: string;
+  targetLanguage: string;
+  estimatedLevel: CefrLevel;
+  objective: string | null;
+  professionalDomain: string | null;
+  interestDomains: string[];
+  dailyMinutes: number | null;
+  skillPriorities: Record<string, number>;
+  strengths: string[];
+  weaknesses: string[];
+  learningHistory: string;
+  targetDate: string | null;
+};
+
+export async function sendOnboardingMessage(params: {
+  sessionId?: string;
+  message: string;
+  nativeLanguage: LanguageCode;
+}) {
+  return invokeFunction<{
+    sessionId: string;
+    reply: string;
+    nextQuestion: string;
+    isComplete: boolean;
+    summary: string | null;
+    profile: ConversationalLearnerProfile;
+    provider: string;
+  }>('onboarding-chat', params);
+}
+
+export async function confirmOnboardingProfile(sessionId: string) {
+  return invokeFunction<{ sessionId: string; confirmed: boolean; profile: ConversationalLearnerProfile }>('onboarding-chat', { sessionId, confirm: true });
 }
 
 export async function fetchDueVocabulary(languageCode: LanguageCode) {

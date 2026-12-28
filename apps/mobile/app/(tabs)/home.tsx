@@ -140,7 +140,7 @@ export default function HomeScreen() {
   const nextLesson = allLessons.find((l) => !isLessonComplete(l) && l.unlocked !== false) ?? allLessons.find((l) => !isLessonComplete(l)) ?? allLessons[0];
   const completedCount = allLessons.filter(isLessonComplete).length;
   const progressPct = allLessons.length ? Math.round((completedCount / allLessons.length) * 100) : 0;
-  const next = nextLesson ? () => router.push(`/lesson/${String(nextLesson.id)}`) : () => router.push('/onboarding/language');
+  const next = nextLesson ? () => router.push(`/lesson/${String(nextLesson.id)}`) : () => router.push('/onboarding/conversation');
   const nextLessonTitle = String(nextLesson?.title ?? 'Your next lesson');
   const nextLessonObjective = String(nextLesson?.objective ?? 'Build one useful skill in context');
   const nextLessonMinutes = String(nextLesson?.estimated_minutes ?? 5);
@@ -165,7 +165,7 @@ export default function HomeScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel={`Continue ${nextLessonTitle}`} onPress={next} style={({ pressed }) => [styles.mobileContinue, { backgroundColor: colors.primary, opacity: pressed ? 0.9 : 1 }]}><View style={styles.mobileContinueCopy}><Text style={styles.mobileContinueKicker}>CONTINUE LEARNING · {nextLessonMinutes} MIN</Text><Text style={styles.mobileContinueTitle}>{nextLessonTitle}</Text><Text style={styles.mobileContinueSubtitle}>{nextLessonObjective}</Text><View style={styles.mobileContinueAction}><Text style={styles.mobileContinueActionText}>Start lesson</Text><Ionicons name="arrow-forward" size={16} color="#FFFFFF" /></View></View><LangoMascot mood="encourage" size={84} /></Pressable>
         <View style={styles.quickRow}><QuickAction icon="book" label="Words" onPress={() => router.push('/practice/vocabulary')} /><QuickAction icon="mic" label="Speak" onPress={() => router.push('/practice/speaking')} /><QuickAction icon="chatbubble-ellipses" label="Tutor" onPress={() => router.push('/(tabs)/tutor')} /></View>
         {recsQuery.data?.recommendations?.[0] ? <Text style={[styles.recommendation, { color: colors.textMuted }]}>Suggested for you: {String(recsQuery.data.recommendations[0].title)}</Text> : null}
-        {!profile?.onboarding_completed ? <EmptyState title="Set up your learning world" description="Choose your language and goal to personalize Lango’s path." actionTitle="Start setup" onAction={() => router.push('/onboarding/language')} /> : null}
+        {!profile?.onboarding_completed ? <EmptyState title="Set up your learning world" description="Tell Lango what you want to achieve and get a path built around you." actionTitle="Start setup" onAction={() => router.push('/onboarding/conversation')} /> : null}
       </>}
     </Screen>
   );

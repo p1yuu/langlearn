@@ -33,7 +33,7 @@ export default function LoginScreen() {
 
   const onSubmit = async (values: LoginForm) => {
     setServerError(null);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: values.email.trim(),
       password: values.password,
     });
@@ -42,7 +42,8 @@ export default function LoginScreen() {
       return;
     }
     void trackActivationEvent('registration_completed', 'milestone', { confirmedLogin: true });
-    router.replace('/(tabs)/home');
+    const { data: profile } = await supabase.from('profiles').select('onboarding_completed').eq('id', data.user.id).maybeSingle();
+    router.replace(profile?.onboarding_completed ? '/(tabs)/home' : '/onboarding/conversation');
   };
 
   return (

@@ -192,6 +192,30 @@ export const AiTutorReplySchema = z.object({
   updatedContextSummary: z.string().nullable().optional(),
 });
 
+export const OnboardingProfileSchema = z.object({
+  nativeLanguage: z.string().min(2).default('en'),
+  targetLanguage: z.string().min(2).default('en'),
+  estimatedLevel: z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']).default('A1'),
+  objective: z.string().nullable().default(null),
+  professionalDomain: z.string().nullable().default(null),
+  interestDomains: z.array(z.string()).default([]),
+  dailyMinutes: z.number().int().min(5).max(180).nullable().default(null),
+  skillPriorities: z.record(z.number().min(0).max(1)).default({}),
+  strengths: z.array(z.string()).default([]),
+  weaknesses: z.array(z.string()).default([]),
+  learningHistory: z.string().default(''),
+  targetDate: z.string().nullable().default(null),
+});
+
+export const OnboardingConversationSchema = z.object({
+  reply: z.string().min(1),
+  nextQuestion: z.string().min(1),
+  profilePatch: z.record(z.unknown()).default({}),
+  profile: OnboardingProfileSchema,
+  isComplete: z.boolean(),
+  summary: z.string().nullable().default(null),
+});
+
 export const WritingEvaluationSchema = z.object({
   originalSubmission: z.string().min(1),
   correctedVersion: z.string().min(1),
