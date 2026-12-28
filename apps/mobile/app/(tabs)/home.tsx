@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet as BaseStyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, StyleSheet as BaseStyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +23,7 @@ function LessonNode({ icon, title, subtitle, color, locked, done, active, onPres
       <Pressable accessibilityRole="button" accessibilityLabel={`${title} — ${locked ? 'locked' : done ? 'completed' : 'start'}`} disabled={locked} onPress={onPress} style={({ pressed }) => [styles.node, { backgroundColor: locked ? '#DDE5E1' : color, borderBottomColor: locked ? '#B9C6C0' : '#247058', borderColor: locked ? '#B9C6C0' : '#FFFFFF', borderWidth: 4, opacity: pressed ? 0.82 : 1 }]}>
         {locked ? <Ionicons name="lock-closed" size={25} color="#7A8B84" /> : done ? <Ionicons name="checkmark" size={32} color="#FFFFFF" /> : <Ionicons name={icon} size={30} color="#FFFFFF" />}
       </Pressable>
-      {active ? <View style={styles.nodeCopy}><Text style={[styles.nodeTitle, { color: colors.text }]}>{title}</Text><Text style={[styles.nodeSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text></View> : null}
+      {active || locked ? <View style={[styles.nodeCopy, locked && { opacity: 0.58 }]}><Text style={[styles.nodeTitle, { color: colors.text }]}>{title}</Text><Text style={[styles.nodeSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text></View> : null}
     </View>
   );
 }
@@ -47,6 +47,15 @@ function WorldMap({ completedCount, next, learningField }: { completedCount: num
     { title: 'Quick review', subtitle: 'Strengthen your memory', icon: 'refresh' as const },
     { title: trail.third, subtitle: trail.thirdSub, icon: 'headset' as const },
   ];
+  const fieldMeta = learningField === 'business'
+    ? { label: 'BUSINESS ENGLISH', title: 'Workplace fluency', subtitle: 'Meetings, decisions and everyday communication' }
+    : learningField === 'medical'
+      ? { label: 'MEDICAL ENGLISH', title: 'Care with confidence', subtitle: 'Patients, handoffs and clinical conversations' }
+      : learningField === 'software'
+        ? { label: 'SOFTWARE ENGLISH', title: 'Build better conversations', subtitle: 'Stand-ups, reviews and technical clarity' }
+        : learningField === 'tourism'
+          ? { label: 'TOURISM ENGLISH', title: 'Welcome the world', subtitle: 'Guests, directions and service moments' }
+          : { label: 'GENERAL ENGLISH', title: 'Your first steps', subtitle: 'Useful phrases for everyday confidence' };
   const pathScene = <View style={[styles.pathCanvas, { height: pathHeight }]}>
       <Svg width="100%" height="100%" viewBox="0 0 360 390" style={StyleSheet.absoluteFill}>
         <Path d="M180 370 C 75 340, 70 300, 180 270 S 290 210, 180 190 S 70 130, 180 105 S 270 55, 180 24" fill="none" stroke="#D7E8DE" strokeWidth="24" strokeLinecap="round" />
@@ -60,11 +69,9 @@ function WorldMap({ completedCount, next, learningField }: { completedCount: num
       })}
       <View style={[styles.chestNode, styles.mapChest, { left: '34%', top: '67%' }]}><TreasureChest open={completedCount >= lessons.length} size={58} /><Text style={styles.chestLabel}>Chest</Text></View>
     </View>;
+  const sceneCopy = <View style={{ flex: 1, justifyContent: 'flex-end', padding: 18, backgroundColor: 'rgba(10, 45, 43, 0.56)' }}><Text style={styles.unitIllustrationKicker}>UNIT 1 · {fieldMeta.label}</Text><Text style={styles.unitIllustrationTitle}>{fieldMeta.title}</Text><Text style={styles.unitIllustrationSub}>{fieldMeta.subtitle}</Text><View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10 }}><Ionicons name="book-outline" size={16} color="#FFFFFF" /><Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>5 levels · guided practice</Text></View></View>;
   return <View style={styles.worldMap}>
-    <View style={[styles.unitIllustration, { backgroundColor: learningField === 'business' ? '#58A96F' : '#3D8D74' }]}>
-      <View style={{ flex: 1, justifyContent: 'center', gap: 3 }}><Text style={styles.unitIllustrationKicker}>UNIT 1 · {learningField === 'business' ? 'BUSINESS ENGLISH' : 'GENERAL ENGLISH'}</Text><Text style={styles.unitIllustrationTitle}>{learningField === 'business' ? 'Professional beginnings' : 'Your first steps'}</Text><Text style={styles.unitIllustrationSub}>5 levels · New words and useful phrases</Text></View>
-      <View style={{ width: 76, alignItems: 'center', gap: 3 }}><Ionicons name="book" size={28} color="#FFFFFF" /><Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>Guidebook</Text></View>
-    </View>
+    {learningField === 'business' ? <View style={styles.unitIllustration}><Image source={require('../../assets/world-business-premium.png')} resizeMode="cover" style={[StyleSheet.absoluteFillObject, { borderRadius: 22 }]} />{sceneCopy}</View> : <View style={[styles.unitIllustration, { backgroundColor: learningField === 'medical' ? '#286B72' : learningField === 'software' ? '#304D7B' : learningField === 'tourism' ? '#A86D38' : '#3D8D74' }]}>{sceneCopy}</View>}
     {pathScene}
   </View>;
 }

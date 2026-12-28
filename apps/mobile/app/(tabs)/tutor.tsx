@@ -172,6 +172,23 @@ export default function TutorScreen() {
             ) : null}
           </Card>
         ))}
+        {messages.length === 1 ? (
+          <View style={styles.starterPanel}>
+            <Text style={[styles.starterEyebrow, { color: colors.primary }]}>FOCUSED PRACTICE</Text>
+            <Text style={[styles.starterTitle, { color: colors.text }]}>What would you like to work on?</Text>
+            <View style={styles.starterGrid}>
+              {[
+                'Prepare for a meeting',
+                'Improve this sentence',
+                'Practice medical vocabulary',
+              ].map((prompt) => (
+                <Pressable key={prompt} onPress={() => setInput(prompt)} style={[styles.starterChip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{prompt}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
       {errorMsg ? <Text style={{ color: colors.danger, paddingHorizontal: SPACING.lg }}>{errorMsg}</Text> : null}
@@ -209,6 +226,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chatList: { padding: SPACING.lg, gap: SPACING.sm },
+  starterPanel: { marginTop: 4, gap: 9 },
+  starterEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  starterTitle: { fontSize: 18, fontWeight: '800' },
+  starterGrid: { gap: 8 },
+  starterChip: { minHeight: 44, borderWidth: 1, borderRadius: 12, justifyContent: 'center', paddingHorizontal: 14 },
   breakdownBox: { padding: SPACING.sm, borderRadius: RADII.sm, gap: 3 },
   composer: {
     flexDirection: 'row',

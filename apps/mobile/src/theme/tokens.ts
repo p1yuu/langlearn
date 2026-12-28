@@ -19,23 +19,23 @@ export interface ThemeColors {
 }
 
 export const LIGHT_COLORS: ThemeColors = {
-  background: '#FBFAF3',
+  background: '#F6F8F7',
   surface: '#FFFFFF',
-  surfaceElevated: '#F1F5F9',
-  text: '#0F172A',
-  textSecondary: '#334155',
-  textMuted: '#64748B',
-  primary: '#3D8D74',
+  surfaceElevated: '#EEF3F1',
+  text: '#132A2B',
+  textSecondary: '#496261',
+  textMuted: '#758786',
+  primary: '#197565',
   primaryText: '#FFFFFF',
-  primarySoft: '#DDF1E7',
-  accent: '#F7C948',
-  success: '#49B87A',
-  successSoft: '#DCFCE7',
-  warning: '#D97706',
-  warningSoft: '#FEF3C7',
+  primarySoft: '#D8EEE8',
+  accent: '#D9A631',
+  success: '#2E9B72',
+  successSoft: '#DDF2E8',
+  warning: '#B97817',
+  warningSoft: '#FFF1D2',
   danger: '#DC2626',
   dangerSoft: '#FEE2E2',
-  border: '#E5E8DA',
+  border: '#DDE8E4',
 };
 
 export const DARK_COLORS: ThemeColors = {

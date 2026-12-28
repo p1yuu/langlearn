@@ -122,12 +122,12 @@ export function Button({
           borderColor,
           borderWidth: variant === 'outline' ? 1 : 0,
           opacity: disabled ? 0.5 : 1,
-          transform: [{ translateY: pressed ? 2 : 0 }],
+          transform: [{ translateY: pressed ? 1 : 0 }],
           shadowColor: variant === 'primary' ? colors.primary : '#000000',
-          shadowOffset: { width: 0, height: pressed ? 1 : 4 },
-          shadowOpacity: variant === 'outline' ? 0 : 0.22,
-          shadowRadius: 0,
-          elevation: pressed ? 1 : 4,
+          shadowOffset: { width: 0, height: pressed ? 1 : 2 },
+          shadowOpacity: variant === 'outline' ? 0 : 0.1,
+          shadowRadius: 4,
+          elevation: variant === 'outline' ? 0 : (pressed ? 1 : 2),
         },
       ]}
     >
@@ -296,13 +296,12 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   button: {
-    minHeight: 48,
+    minHeight: 50,
     borderRadius: RADII.md,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
-    borderBottomWidth: 3,
-    borderBottomColor: 'rgba(0,0,0,0.18)',
+    letterSpacing: 0.1,
   },
   buttonText: {
     fontSize: 16,
