@@ -137,6 +137,15 @@ async function run() {
   assert.equal(rpcRes[0].total_xp, 35);
   assert.equal(rpcRes[0].total_lessons_completed, 1);
 
+  // 7. Verify the privacy-conscious leaderboard RPC and non-blocking energy persistence
+  const { data: energyAfter } = await clientA.from('learning_streaks').select('energy_points').eq('user_id', userAId).single();
+  assert.equal(energyAfter.energy_points, 5, 'New learners should have full focus energy');
+  const { data: leaderboard, error: leaderboardErr } = await clientA.rpc('get_learning_leaderboard', { p_limit: 10 });
+  assert.ifError(leaderboardErr);
+  assert.ok(leaderboard.some((row) => row.is_you), 'Leaderboard should identify the authenticated learner');
+  assert.ok(Object.prototype.hasOwnProperty.call(leaderboard[0], 'total_xp'), 'Leaderboard should expose XP');
+  assert.equal(Object.prototype.hasOwnProperty.call(leaderboard[0], 'email'), false, 'Leaderboard must not expose email');
+
   // Cleanup test users
   await admin.auth.admin.deleteUser(userAId);
   await admin.auth.admin.deleteUser(userBId);

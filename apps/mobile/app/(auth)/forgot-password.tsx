@@ -7,6 +7,7 @@ import { Button, Card, Input, Screen } from '../../src/components/ui';
 import { supabase } from '../../src/lib/supabase';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { SPACING } from '../../src/theme/tokens';
+import { LangoMascot } from '../../src/components/illustrations';
 
 const ForgotSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -40,6 +41,10 @@ export default function ForgotPasswordScreen() {
 
   return (
     <Screen>
+      <View style={[styles.hero, { backgroundColor: colors.primarySoft }]}>
+        <View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>A LITTLE RESET</Text><Text style={[styles.heroCopy, { color: colors.text }]}>Lango will help you back in.</Text></View>
+        <LangoMascot mood="encourage" size={82} />
+      </View>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>Password Recovery</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
@@ -73,6 +78,9 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
+  hero: { borderRadius: 24, padding: SPACING.md, flexDirection: 'row', alignItems: 'center' },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  heroCopy: { fontSize: 20, fontWeight: '900' },
   header: { gap: 4, marginTop: SPACING.md },
   title: { fontSize: 24, fontWeight: '800' },
   subtitle: { fontSize: 14 },

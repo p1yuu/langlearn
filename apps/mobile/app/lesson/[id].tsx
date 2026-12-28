@@ -4,306 +4,41 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Speech from 'expo-speech';
 import type { AnswerEvaluation } from '@langlearn/shared';
-import {
-  Badge,
-  Button,
-  Card,
-  ErrorState,
-  Input,
-  LoadingState,
-  ProgressBar,
-  Screen,
-} from '../../src/components/ui';
-import {
-  completeLesson,
-  evaluateExerciseAnswer,
-  loadOrGenerateLesson,
-} from '../../src/lib/api';
+import { Ionicons } from '@expo/vector-icons';
+import { Badge, Button, EmptyState, ErrorState, Input, LoadingState, ProgressBar, Screen } from '../../src/components/ui';
+import { EducationalIllustrationArt, LangoMascot } from '../../src/components/illustrations';
+import type { LangoMood } from '../../src/components/illustrations';
+import { completeLesson, evaluateExerciseAnswer, loadOrGenerateLesson } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { RADII, SPACING } from '../../src/theme/tokens';
 
-const SPEECH_LOCALE_MAP: Record<string, string> = {
-  en: 'en-US',
-  de: 'de-DE',
-  es: 'es-ES',
-  fr: 'fr-FR',
-  tr: 'tr-TR',
-};
+const SPEECH_LOCALE_MAP: Record<string, string> = { en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', tr: 'tr-TR' };
+type LessonPhase = 'teach' | 'demonstrate' | 'practice' | 'assess' | 'explain' | 'review';
 
 export default function LessonScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const { colors } = useTheme();
+  const { id } = useLocalSearchParams<{ id: string }>(); const router = useRouter(); const queryClient = useQueryClient(); const { colors } = useTheme();
   const activeLanguageCode = useAppStore((s) => s.activeLanguageCode);
-
-  const [exerciseIdx, setExerciseIdx] = useState(0);
-  const [userAnswer, setUserAnswer] = useState('');
-  const [evaluating, setEvaluating] = useState(false);
-  const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null);
-  const [scores, setScores] = useState<number[]>([]);
-  const [completing, setCompleting] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [exerciseIdx, setExerciseIdx] = useState(0); const [phase, setPhase] = useState<LessonPhase>('teach'); const [userAnswer, setUserAnswer] = useState('');
+  const [voiceMood, setVoiceMood] = useState<LangoMood>('teach');
+  const [evaluating, setEvaluating] = useState(false); const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null); const [scores, setScores] = useState<number[]>([]); const [completing, setCompleting] = useState(false); const [actionError, setActionError] = useState<string | null>(null);
   const [completedResult, setCompletedResult] = useState<{ xp: number; streak: number; score: number; passed: boolean } | null>(null);
-
-  const lessonQuery = useQuery({
-    queryKey: ['lesson', id],
-    queryFn: () => loadOrGenerateLesson(String(id)),
-    enabled: Boolean(id),
-  });
-
-  if (lessonQuery.isLoading) {
-    return <Screen><LoadingState message="Preparing your AI-tailored lesson..." /></Screen>;
-  }
-  if (lessonQuery.error || !lessonQuery.data) {
-    return (
-      <Screen>
-        <ErrorState
-          message={(lessonQuery.error as Error)?.message ?? 'Unable to load lesson.'}
-          onRetry={lessonQuery.refetch}
-        />
-      </Screen>
-    );
-  }
-
-  const { lesson, contents, exercises } = lessonQuery.data;
-  const currentExercise = exercises[exerciseIdx] as Record<string, unknown> | undefined;
-
-  const speakText = (text: string) => {
-    Speech.stop();
-    Speech.speak(text, { language: SPEECH_LOCALE_MAP[activeLanguageCode] ?? 'en-US', rate: 0.92 });
-  };
-
-  const handleCheckAnswer = async () => {
-    if (!currentExercise || !userAnswer.trim()) return;
-    setEvaluating(true);
-    setActionError(null);
-    try {
-      const res = await evaluateExerciseAnswer(String(currentExercise.id), userAnswer.trim());
-      setEvaluation(res.evaluation);
-      setScores((prev) => [...prev, res.evaluation.score]);
-    } catch (e) {
-      setActionError((e as Error).message);
-    } finally {
-      setEvaluating(false);
-    }
-  };
-
-  const handleNext = async () => {
-    setActionError(null);
-    if (exerciseIdx + 1 < exercises.length) {
-      setExerciseIdx((i) => i + 1);
-      setUserAnswer('');
-      setEvaluation(null);
-      return;
-    }
-
-    // Complete lesson
-    setCompleting(true);
-    try {
-      const avgScore = scores.length
-        ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
-        : 80;
-      const xpEarned = Math.max(15, Math.round(avgScore * 0.4));
-      const res = await completeLesson(String(lesson.id), avgScore, xpEarned);
-      const row = Array.isArray(res) ? res[0] : res;
-      const minPass = Number(lesson.min_pass_score ?? 70);
-      setCompletedResult({
-        xp: xpEarned,
-        streak: Number(row?.new_streak ?? 1),
-        score: avgScore,
-        passed: avgScore >= minPass,
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['curriculum'] }),
-        queryClient.invalidateQueries({ queryKey: ['profile_bundle'] }),
-        queryClient.invalidateQueries({ queryKey: ['progress_overview'] }),
-      ]);
-    } catch (e) {
-      setActionError((e as Error).message);
-    } finally {
-      setCompleting(false);
-    }
-  };
-
-  if (completedResult) {
-    return (
-      <Screen>
-        <Badge
-          label={completedResult.passed ? 'Mastery Gate Passed' : 'Review Recommended'}
-          tone={completedResult.passed ? 'success' : 'warning'}
-        />
-        <Text style={[styles.title, { color: colors.text }]}>{String(lesson.title)}</Text>
-        <Card>
-          <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700' }}>
-            Score: {completedResult.score}% • +{completedResult.xp} XP
-          </Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-            Current streak: {completedResult.streak} day(s)
-          </Text>
-          <Text style={{ color: completedResult.passed ? colors.success : colors.warning, fontSize: 13 }}>
-            {completedResult.passed
-              ? 'Next dependent lesson unlocked.'
-              : 'Score at least 70% to unlock the next dependent lesson.'}
-          </Text>
-        </Card>
-        <Button title="Back to Learning Plan" onPress={() => router.replace('/(tabs)/learn')} />
-      </Screen>
-    );
-  }
-
-  const options = Array.isArray(currentExercise?.exercise_options)
-    ? (currentExercise?.exercise_options as Record<string, unknown>[])
-    : [];
-
-  return (
-    <Screen>
-      <View style={styles.rowBetween}>
-        <Badge label={`${String(lesson.level_code)} • ${String(lesson.lesson_type)}`} />
-        <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-          Exercise {Math.min(exerciseIdx + 1, Math.max(1, exercises.length))} / {exercises.length}
-        </Text>
-      </View>
-
-      <Text style={[styles.title, { color: colors.text }]}>{String(lesson.title)}</Text>
-      <ProgressBar value={exercises.length ? ((exerciseIdx + (evaluation ? 1 : 0)) / exercises.length) * 100 : 0} />
-
-      {exerciseIdx === 0 && contents.length > 0 ? (
-        <View style={{ gap: SPACING.sm }}>
-          {contents.map((c: Record<string, unknown>) => (
-            <Card key={String(c.id)}>
-              <View style={styles.rowBetween}>
-                <Badge label={String(c.content_type).replace('_', ' ')} tone="neutral" />
-                <Pressable onPress={() => speakText(String(c.body))} accessibilityLabel="Listen to audio">
-                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Listen</Text>
-                </Pressable>
-              </View>
-              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 15 }}>{String(c.title)}</Text>
-              <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>{String(c.body)}</Text>
-              {c.translation ? (
-                <Text style={{ color: colors.textMuted, fontSize: 13, fontStyle: 'italic' }}>
-                  {String(c.translation)}
-                </Text>
-              ) : null}
-            </Card>
-          ))}
-        </View>
-      ) : null}
-
-      {currentExercise ? (
-        <Card>
-          <View style={styles.rowBetween}>
-            <Badge label={`${String(currentExercise.skill_area)} • ${String(currentExercise.exercise_type).replace('_', ' ')}`} />
-            <Pressable onPress={() => speakText(String(currentExercise.prompt))}>
-              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Speak Prompt</Text>
-            </Pressable>
-          </View>
-
-          <Text style={{ color: colors.textMuted, fontSize: 12 }}>{String(currentExercise.instruction)}</Text>
-          <Text style={[styles.prompt, { color: colors.text }]}>{String(currentExercise.prompt)}</Text>
-
-          {options.length > 0 ? (
-            <View style={{ gap: SPACING.xs }}>
-              {options.map((opt) => {
-                const text = String(opt.option_text);
-                const selected = userAnswer === text;
-                return (
-                  <Pressable
-                    key={String(opt.id)}
-                    disabled={Boolean(evaluation)}
-                    onPress={() => setUserAnswer(text)}
-                    style={[
-                      styles.optionBtn,
-                      {
-                        backgroundColor: selected ? colors.primarySoft : colors.surfaceElevated,
-                        borderColor: selected ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: colors.text, fontWeight: selected ? '700' : '500' }}>{text}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : (
-            <Input
-              placeholder="Write your answer..."
-              multiline={String(currentExercise.exercise_type).includes('prompt')}
-              editable={!evaluation}
-              value={userAnswer}
-              onChangeText={setUserAnswer}
-            />
-          )}
-
-          {evaluation ? (
-            <View
-              style={[
-                styles.feedbackBox,
-                {
-                  backgroundColor: evaluation.isCorrect ? colors.successSoft : colors.warningSoft,
-                  borderColor: evaluation.isCorrect ? colors.success : colors.warning,
-                },
-              ]}
-            >
-              <View style={styles.rowBetween}>
-                <Text style={{ color: colors.text, fontWeight: '800' }}>
-                  {evaluation.isCorrect ? 'Correct!' : 'Needs Review'} ({evaluation.score}%)
-                </Text>
-                <Badge
-                  label={`Severity: ${evaluation.errorSeverity}`}
-                  tone={evaluation.errorSeverity === 'none' ? 'success' : evaluation.errorSeverity === 'minor' ? 'warning' : 'danger'}
-                />
-              </View>
-              <Text style={{ color: colors.text, fontSize: 13 }}>{evaluation.explanation}</Text>
-              {!evaluation.isCorrect ? (
-                <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
-                  Suggested answer: {evaluation.correctedAnswer}
-                </Text>
-              ) : null}
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>{evaluation.encouragement}</Text>
-            </View>
-          ) : null}
-
-          {actionError ? (
-            <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 13 }}>
-              {actionError}
-            </Text>
-          ) : null}
-
-          {!evaluation ? (
-            <Button
-              title="Check Answer"
-              loading={evaluating}
-              disabled={!userAnswer.trim()}
-              onPress={handleCheckAnswer}
-            />
-          ) : (
-            <Button
-              title={exerciseIdx + 1 < exercises.length ? 'Next Exercise' : 'Complete Lesson'}
-              loading={completing}
-              onPress={handleNext}
-            />
-          )}
-        </Card>
-      ) : null}
-    </Screen>
-  );
+  const lessonQuery = useQuery({ queryKey: ['lesson', id], queryFn: () => loadOrGenerateLesson(String(id)), enabled: Boolean(id) });
+  if (lessonQuery.isLoading) return <Screen><LoadingState message="Preparing your lesson..." /></Screen>;
+  if (lessonQuery.error || !lessonQuery.data) return <Screen><ErrorState message={(lessonQuery.error as Error)?.message ?? 'Unable to load lesson.'} onRetry={lessonQuery.refetch} /></Screen>;
+  const { lesson, contents, exercises } = lessonQuery.data; const currentExercise = exercises[exerciseIdx] as Record<string, unknown> | undefined;
+  if (exercises.length === 0) return <Screen><EmptyState title="This lesson is not ready yet" description="The lesson has no practice exercises. Please return to the learning path and try again later." actionTitle="Back to learning" onAction={() => router.replace('/(tabs)/learn')} /></Screen>;
+  const speakText = (text: string) => { Speech.stop(); setVoiceMood('speaking'); Speech.speak(text, { language: SPEECH_LOCALE_MAP[activeLanguageCode] ?? 'en-US', rate: 0.92, onDone: () => setVoiceMood('teach'), onStopped: () => setVoiceMood('teach'), onError: () => setVoiceMood('teach') }); };
+  const handleCheckAnswer = async () => { if (!currentExercise || !userAnswer.trim()) return; setEvaluating(true); setActionError(null); try { const res = await evaluateExerciseAnswer(String(currentExercise.id), userAnswer.trim()); setEvaluation(res.evaluation); setScores((prev) => [...prev, res.evaluation.score]); setPhase('assess'); } catch (e) { setActionError((e as Error).message); } finally { setEvaluating(false); } };
+  const finishLesson = async () => { setCompleting(true); try { const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 80; const xpEarned = Math.max(15, Math.round(avgScore * 0.4)); const res = await completeLesson(String(lesson.id), avgScore, xpEarned); const row = Array.isArray(res) ? res[0] : res; const minPass = Number(lesson.min_pass_score ?? 70); setCompletedResult({ xp: xpEarned, streak: Number(row?.new_streak ?? 1), score: avgScore, passed: avgScore >= minPass }); await Promise.all([queryClient.invalidateQueries({ queryKey: ['curriculum'] }), queryClient.invalidateQueries({ queryKey: ['catalog_curriculum'] }), queryClient.invalidateQueries({ queryKey: ['profile_bundle'] }), queryClient.invalidateQueries({ queryKey: ['progress_overview'] })]); } catch (e) { setActionError((e as Error).message); } finally { setCompleting(false); } };
+  const continuePhase = () => { setActionError(null); if (phase === 'teach') return setPhase('demonstrate'); if (phase === 'demonstrate') return setPhase('practice'); if (phase === 'assess') return setPhase(evaluation?.isCorrect ? 'review' : 'explain'); if (phase === 'explain') return setPhase('review'); if (exerciseIdx + 1 < exercises.length) { setExerciseIdx((i) => i + 1); setUserAnswer(''); setEvaluation(null); setPhase('practice'); return; } void finishLesson(); };
+  if (completedResult) return <Screen><View style={[styles.completeHero, { backgroundColor: colors.primarySoft }]}><LangoMascot mood={completedResult.passed ? 'celebrate' : 'think'} size={128} /><Text style={[styles.eyebrow, { color: colors.primary }]}>{completedResult.passed ? 'WORLD UNLOCKED' : 'KEEP PRACTISING'}</Text><Text style={[styles.completeTitle, { color: colors.text }]}>{completedResult.passed ? 'You did it!' : 'Great first round.'}</Text><Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{String(lesson.title)}</Text></View><View style={styles.rewardRow}><View style={[styles.reward, { backgroundColor: colors.surface }]}><Text style={[styles.rewardValue, { color: colors.primary }]}>{completedResult.score}%</Text><Text style={{ color: colors.textMuted }}>score</Text></View><View style={[styles.reward, { backgroundColor: colors.surface }]}><Text style={[styles.rewardValue, { color: colors.accent }]}>{completedResult.xp}</Text><Text style={{ color: colors.textMuted }}>XP earned</Text></View><View style={[styles.reward, { backgroundColor: colors.surface }]}><Text style={[styles.rewardValue, { color: colors.primary }]}>{completedResult.streak}</Text><Text style={{ color: colors.textMuted }}>day streak</Text></View></View><Button title="Back to learning world" onPress={() => router.replace('/(tabs)/learn')} /></Screen>;
+  const options = Array.isArray(currentExercise?.exercise_options) ? currentExercise?.exercise_options as Record<string, unknown>[] : []; const fieldCode = String(lesson.learning_field_code ?? 'general'); const fieldDemos: Record<string, { sentence: string; note: string }> = { business: { sentence: '“The manager reviews the stakeholder agenda.”', note: 'Professional context: the subject “the manager” takes -s.' }, medical: { sentence: '“The nurse reviews the patient history.”', note: 'Clinical context: the subject “the nurse” takes -s.' }, software: { sentence: '“The developer checks the repository.”', note: 'Software context: the subject “the developer” takes -s.' }, cybersecurity: { sentence: '“The analyst investigates the breach.”', note: 'Security context: the subject “the analyst” takes -s.' }, engineering: { sentence: '“The engineer checks the specification.”', note: 'Engineering context: the subject “the engineer” takes -s.' }, tourism: { sentence: '“The guide checks the itinerary.”', note: 'Travel context: the subject “the guide” takes -s.' }, academic: { sentence: '“The researcher examines the evidence.”', note: 'Academic context: the subject “the researcher” takes -s.' }, general: { sentence: '“My brother goes to work by train.”', note: 'Everyday context: the subject “my brother” takes -es.' } }; const demo = fieldDemos[fieldCode] ?? fieldDemos.general; const phaseLabel: Record<LessonPhase, string> = { teach: 'LEARN THIS', demonstrate: 'SEE IT IN CONTEXT', practice: 'PRACTICE', assess: 'CHECK YOUR IDEA', explain: 'WHY THIS WORKS', review: 'REVIEW IT' }; const progress = Math.min(100, (exerciseIdx / Math.max(1, exercises.length)) * 72 + ({ teach: 10, demonstrate: 24, practice: 42, assess: 62, explain: 78, review: 92 }[phase] * 0.28));
+  return <Screen><View style={styles.topline}><Pressable accessibilityRole="button" accessibilityLabel="Close lesson" onPress={() => router.back()}><Ionicons name="close" size={24} color={colors.textMuted} /></Pressable><View style={styles.progressWrap}><ProgressBar value={progress} /></View><Text style={[styles.counter, { color: colors.textMuted }]}>{exerciseIdx + 1}/{exercises.length}</Text></View>
+    <View style={[styles.lessonHeader, { backgroundColor: colors.primarySoft }]}><View style={styles.headerCopy}><Text style={[styles.eyebrow, { color: colors.primary }]}>{String(lesson.level_code)} · {String(lesson.lesson_type).replace('_', ' ')}</Text><Text style={[styles.title, { color: colors.text }]}>{String(lesson.title)}</Text><Text style={{ color: colors.textSecondary }}>Build the idea before you use it.</Text></View><LangoMascot mood={phase === 'explain' ? 'think' : phase === 'review' ? 'encourage' : voiceMood} size={88} /></View>
+    {phase === 'teach' ? <View style={[styles.teachCard, { backgroundColor: colors.surface, borderColor: colors.border }]}><View style={styles.rowBetween}><View><Text style={[styles.sectionLabel, { color: colors.primary }]}>{phaseLabel[phase]}</Text><Text style={[styles.teachTitle, { color: colors.text }]}>A tiny idea for today</Text></View><EducationalIllustrationArt variant="grammar" size={82} /></View>{contents.slice(0, 2).map((c: Record<string, unknown>) => <View key={String(c.id)} style={styles.contentLine}><View style={[styles.iconBubble, { backgroundColor: colors.primarySoft }]}><Ionicons name="sparkles" size={16} color={colors.primary} /></View><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '800' }}>{String(c.title)}</Text><Text style={{ color: colors.textSecondary, lineHeight: 20 }}>{String(c.body)}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={`Listen to ${String(c.title)}`} onPress={() => speakText(String(c.body))}><Ionicons name="volume-high" size={20} color={colors.primary} /></Pressable></View>)}<Button title="See it in context" onPress={continuePhase} /></View> : null}
+    {phase === 'demonstrate' ? <View style={[styles.teachCard, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={[styles.sectionLabel, { color: colors.primary }]}>{phaseLabel[phase]}</Text><Text style={[styles.teachTitle, { color: colors.text }]}>Notice the pattern in a real sentence</Text><View style={[styles.exampleBubble, { backgroundColor: colors.primarySoft }]}><Text style={{ color: colors.text, fontSize: 19, fontWeight: '900' }}>{demo.sentence}</Text><Text style={{ color: colors.textSecondary, marginTop: 6 }}>{demo.note}</Text></View><Pressable style={styles.listenRow} accessibilityRole="button" accessibilityLabel="Listen to example" onPress={() => speakText(demo.sentence)}><Ionicons name="volume-high" size={20} color={colors.primary} /><Text style={{ color: colors.primary, fontWeight: '800' }}>Listen to the example</Text></Pressable><Button title="Start practice" onPress={continuePhase} /></View> : null}
+    {currentExercise && phase !== 'teach' && phase !== 'demonstrate' ? <View style={[styles.exerciseCard, { backgroundColor: colors.surface, borderColor: colors.border }]}><View style={styles.rowBetween}><View><Text style={[styles.sectionLabel, { color: colors.primary }]}>{phaseLabel[phase]}</Text><Badge label={String(currentExercise.skill_area).toUpperCase()} tone="neutral" /></View><Pressable accessibilityRole="button" accessibilityLabel="Speak exercise prompt" onPress={() => speakText(String(currentExercise.prompt))}><Ionicons name="volume-high-outline" size={20} color={colors.primary} /></Pressable></View><Text style={[styles.instruction, { color: colors.textMuted }]}>{String(currentExercise.instruction)}</Text><Text style={[styles.prompt, { color: colors.text }]}>{String(currentExercise.prompt)}</Text>{options.length > 0 ? <View style={styles.options}>{options.map((opt) => { const text = String(opt.option_text); const selected = userAnswer === text; return <Pressable key={String(opt.id)} accessibilityRole="radio" accessibilityLabel={text} accessibilityState={{ selected }} disabled={Boolean(evaluation)} onPress={() => setUserAnswer(text)} style={[styles.optionBtn, { backgroundColor: selected ? colors.primarySoft : colors.background, borderColor: selected ? colors.primary : colors.border }]}><Text style={{ color: colors.text, fontWeight: selected ? '800' : '600' }}>{text}</Text>{selected ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}</Pressable>; })}</View> : <Input placeholder="Type your answer..." multiline={String(currentExercise.exercise_type).includes('prompt')} editable={!evaluation} value={userAnswer} onChangeText={setUserAnswer} />}{evaluation ? <View style={[styles.feedbackBox, { backgroundColor: phase === 'explain' ? colors.warningSoft : colors.successSoft, borderColor: phase === 'explain' ? colors.warning : colors.success }]}><Text style={{ color: colors.text, fontWeight: '900', fontSize: 16 }}>{phase === 'explain' ? 'Let’s make the rule clear.' : phase === 'review' ? 'You can use this now.' : evaluation.isCorrect ? 'That clicked!' : 'Let’s learn from this.'} · {evaluation.score}%</Text><Text style={{ color: colors.text, lineHeight: 20 }}>{evaluation.explanation}</Text>{!evaluation.isCorrect ? <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>Try: {evaluation.correctedAnswer}</Text> : null}<Text style={{ color: colors.textMuted }}>{evaluation.encouragement}</Text></View> : null}{actionError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{actionError}</Text> : null}{!evaluation ? <Button title="Check my answer" loading={evaluating} disabled={!userAnswer.trim()} onPress={handleCheckAnswer} /> : <Button title={phase === 'assess' ? (evaluation.isCorrect ? 'Review this' : 'Explain it') : exerciseIdx + 1 < exercises.length ? 'Continue' : 'Finish lesson'} loading={completing} onPress={continuePhase} />}</View> : null}</Screen>;
 }
 
-const styles = StyleSheet.create({
-  title: { fontSize: 22, fontWeight: '800' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  prompt: { fontSize: 16, fontWeight: '700', lineHeight: 23 },
-  optionBtn: {
-    padding: SPACING.md,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-  },
-  feedbackBox: {
-    padding: SPACING.md,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    gap: 6,
-  },
-});
+const styles = StyleSheet.create({ topline: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm }, progressWrap: { flex: 1 }, counter: { fontSize: 12, fontWeight: '800', width: 36, textAlign: 'right' }, lessonHeader: { borderRadius: RADII.lg, padding: SPACING.md, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, headerCopy: { flex: 1, gap: 5 }, eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 }, title: { fontSize: 23, fontWeight: '900' }, teachCard: { borderRadius: RADII.lg, borderWidth: 1, padding: SPACING.md, gap: SPACING.sm }, sectionLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1 }, teachTitle: { fontSize: 19, fontWeight: '900', marginTop: 3 }, rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, contentLine: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm }, iconBubble: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, exampleBubble: { padding: SPACING.md, borderRadius: RADII.md, marginTop: SPACING.sm }, listenRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, paddingVertical: SPACING.xs }, exerciseCard: { borderRadius: RADII.lg, borderWidth: 1, padding: SPACING.md, gap: SPACING.md }, instruction: { fontSize: 13, fontWeight: '700' }, prompt: { fontSize: 20, fontWeight: '900', lineHeight: 28 }, options: { gap: SPACING.xs }, optionBtn: { minHeight: 54, borderRadius: RADII.md, borderWidth: 1.5, paddingHorizontal: SPACING.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, feedbackBox: { padding: SPACING.md, borderRadius: RADII.md, borderWidth: 1, gap: 6 }, completeHero: { alignItems: 'center', borderRadius: RADII.lg, padding: SPACING.lg, gap: 5 }, completeTitle: { fontSize: 28, fontWeight: '900' }, rewardRow: { flexDirection: 'row', gap: SPACING.sm }, reward: { flex: 1, alignItems: 'center', paddingVertical: SPACING.md, borderRadius: RADII.lg }, rewardValue: { fontSize: 22, fontWeight: '900' } });

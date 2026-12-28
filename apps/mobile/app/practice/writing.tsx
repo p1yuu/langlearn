@@ -6,6 +6,7 @@ import { submitWritingEvaluation } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { RADII, SPACING } from '../../src/theme/tokens';
+import { EducationalIllustrationArt, LangoMascot } from '../../src/components/illustrations';
 
 const TASK_TYPES: { id: WritingTaskType; label: string; prompt: string }[] = [
   { id: 'short_message', label: 'Message', prompt: 'Write a short polite message rescheduling a meeting for tomorrow afternoon.' },
@@ -46,10 +47,8 @@ export default function WritingStudioScreen() {
 
   return (
     <Screen>
-      <Text style={[styles.title, { color: colors.text }]}>Writing Intelligence</Text>
-      <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-        Receive structured grammar, vocabulary, coherence, and CEFR-level writing feedback.
-      </Text>
+      <View style={[styles.hero, { backgroundColor: colors.primarySoft }]}><View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>WRITING STUDIO</Text><Text style={[styles.title, { color: colors.text }]}>Make your ideas clear</Text><Text style={{ color: colors.textSecondary, fontSize: 13 }}>Write a little. Learn a lot from each revision.</Text></View><LangoMascot mood="teach" size={78} /></View>
+      <View style={styles.scene}><EducationalIllustrationArt variant="email" size={86} /><Text style={{ flex: 1, color: colors.textSecondary, lineHeight: 19 }}>Choose a real-world prompt and get kind, structured feedback.</Text></View>
 
       <View style={styles.pillRow}>
         {TASK_TYPES.map((t) => {
@@ -140,6 +139,9 @@ export default function WritingStudioScreen() {
 }
 
 const styles = StyleSheet.create({
+  hero: { borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'center' },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  scene: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 2 },
   title: { fontSize: 22, fontWeight: '800' },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
   pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADII.full, borderWidth: 1 },

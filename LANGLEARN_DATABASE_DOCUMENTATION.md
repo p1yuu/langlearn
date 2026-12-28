@@ -17,8 +17,15 @@ The database runs on **PostgreSQL 17** managed via **Supabase Migrations** (`sup
 | 7 | `20261209000700_ai_tutor_subscriptions_quotas.sql` | `ai_conversations`, `ai_messages`, `subscriptions`, `usage_limits` |
 | 8 | `20261209000800_rls_policies_and_auth_bootstrap.sql` | `handle_new_user()` trigger, `is_lesson_owner()`, RLS enablement & policies |
 | 9 | `20261209000900_progress_and_quota_rpcs.sql` | Atomic `record_lesson_completion()` and `consume_ai_quota()` RPCs |
+| 10 | `20261209001000_security_and_achievements_fixes.sql` | Security fixes, achievement awarding, and hardened progress RPCs |
+| 11 | `20261209001100_v1_1_adaptive_and_srs.sql` | Skill mastery, weak areas, FSRS-style spaced repetition, and recommendations |
+| 12 | `20261209001200_v1_1_curriculum_speaking_writing.sql` | Expanded curriculum plus writing and speaking persistence |
+| 13 | `20261209001300_v1_1_rls_and_rpcs.sql` | RLS and atomic RPC coverage for adaptive, writing, and speaking data |
+| 14 | `20261209001400_v1_2_global_curriculum_and_content.sql` | Global A1–C2 catalog curriculum, content, prerequisites, and mastery gates |
 
 Reversible rollback SQL is provided in `supabase/migrations_down/rollback_all.sql`.
+
+For backup and recovery procedures, see `LANGLEARN_DEPLOYMENT_GUIDE.md` section 3. Local backup/restore is a verification activity; hosted backup retention and point-in-time recovery must be configured and signed off in the production Supabase project.
 
 ## 3. Domain Separation & RLS Model
 

@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LANGUAGE_CATALOG, SUPPORTED_LANGUAGES, type LanguageCode } from '@langlearn/shared';
 import { Badge, Button, Card, LoadingState, Screen } from '../../src/components/ui';
 import { fetchProfileBundle } from '../../src/lib/api';
@@ -9,12 +9,16 @@ import { supabase } from '../../src/lib/supabase';
 import { useAppStore, type ThemePreference } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { RADII, SPACING } from '../../src/theme/tokens';
+import { LangoMascot } from '../../src/components/illustrations';
+import { Ionicons } from '@expo/vector-icons';
 
 const THEMES: ThemePreference[] = ['system', 'light', 'dark'];
 
 export default function ProfileSettingsScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { colors } = useTheme();
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const {
     session,
     themePreference,
@@ -30,7 +34,13 @@ export default function ProfileSettingsScreen() {
   });
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    setSignOutError(null);
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setSignOutError(error.message);
+      return;
+    }
+    queryClient.clear();
     resetSessionState();
     router.replace('/');
   };
@@ -41,11 +51,14 @@ export default function ProfileSettingsScreen() {
 
   return (
     <Screen>
-      <Text style={[styles.title, { color: colors.text }]}>Profile & Settings</Text>
+      <View style={[styles.profileHero, { backgroundColor: colors.primarySoft }]}>
+        <LangoMascot mood="encourage" size={92} />
+        <View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>YOUR LEARNING HOME</Text><Text style={[styles.title, { color: colors.text }]}>Profile & settings</Text><Text style={{ color: colors.textSecondary }}>Shape LangLearn around the way you learn.</Text></View>
+      </View>
 
-      <Card>
+      <Card style={{ borderColor: colors.primarySoft }}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Account</Text>
-        <Text style={{ color: colors.textSecondary }}>{session?.user?.email ?? 'Signed in user'}</Text>
+        <View style={styles.accountRow}><View style={[styles.avatar, { backgroundColor: colors.primary }]}><Ionicons name="person" size={20} color={colors.primaryText} /></View><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '800' }}>{String(data?.profile?.display_name || 'Learner')}</Text><Text style={{ color: colors.textSecondary }}>{session?.user?.email ?? 'Signed in user'}</Text></View></View>
         <Text style={{ color: colors.textMuted, fontSize: 12 }}>
           Name: {String(data?.profile?.display_name || 'Learner')}
         </Text>
@@ -118,14 +131,20 @@ export default function ProfileSettingsScreen() {
         variant="outline"
         onPress={() => router.push('/onboarding/language')}
       />
+      <Button title="View Premium Options" variant="outline" onPress={() => router.push('/premium')} />
+      {signOutError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{signOutError}</Text> : null}
       <Button title="Sign Out" variant="danger" onPress={handleSignOut} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '800' },
+  profileHero: { borderRadius: RADII.lg, padding: SPACING.md, flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  title: { fontSize: 24, fontWeight: '900' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   pill: {

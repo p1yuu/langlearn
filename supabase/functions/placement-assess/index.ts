@@ -83,7 +83,14 @@ Deno.serve(async (req) => {
       payload: { languageCode: lang.code, languageName: lang.name, answers: enrichedAnswers },
     });
 
-    const assessment = aiResult.data;
+    // A short five-question assessment provides an estimate, not independently
+    // validated CEFR proficiency. Preserve raw performance and observed skills,
+    // but never persist or present the model output as a verified level.
+    const assessment = {
+      ...aiResult.data,
+      verifiedLevel: null,
+      summary: `Preliminary ${aiResult.data.estimatedLevel} estimate from this short assessment (${aiResult.data.overallScore}% raw score). Continue learning to refine your level.`,
+    };
 
     // Create placement_tests record
     const { data: testRow, error: testErr } = await auth.serviceClient
@@ -93,7 +100,7 @@ Deno.serve(async (req) => {
         language_id: lang.id,
         status: 'completed',
         estimated_level_code: assessment.estimatedLevel,
-        verified_level_code: assessment.verifiedLevel ?? assessment.estimatedLevel,
+        verified_level_code: null,
         overall_score: assessment.overallScore,
         grammar_score: assessment.skillScores.grammar,
         vocabulary_score: assessment.skillScores.vocabulary,
@@ -131,14 +138,13 @@ Deno.serve(async (req) => {
     await auth.serviceClient.from('placement_answers').insert(answerRows);
 
     // Update user_language_profiles with verified level
-    const verified = assessment.verifiedLevel ?? assessment.estimatedLevel;
     await auth.serviceClient.from('user_language_profiles').upsert(
       {
         user_id: auth.user.id,
         language_id: lang.id,
         estimated_level_code: assessment.estimatedLevel,
-        verified_level_code: verified,
-        current_level_code: verified,
+        verified_level_code: null,
+        current_level_code: assessment.estimatedLevel,
         daily_target_minutes: assessment.recommendedDailyMinutes,
         is_active: true,
       },

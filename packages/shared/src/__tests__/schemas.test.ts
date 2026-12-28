@@ -23,8 +23,8 @@ describe('@langlearn/shared', () => {
     expect(nextCefrLevel('C2')).toBe('C2');
   });
 
-  test('Language catalog includes all 5 launch languages with honest content status', () => {
-    expect(Object.keys(LANGUAGE_CATALOG)).toEqual(['en', 'de', 'es', 'fr', 'tr']);
+  test('Language catalog includes supported interface languages with honest content status', () => {
+    expect(Object.keys(LANGUAGE_CATALOG)).toEqual(['en', 'de', 'es', 'fr', 'tr', 'ar']);
     expect(LANGUAGE_CATALOG.en.contentStatus).toBe('full');
     expect(LANGUAGE_CATALOG.tr.contentStatus).toBe('ai_dynamic');
   });
@@ -55,15 +55,17 @@ describe('@langlearn/shared', () => {
 
     const validPlacement = PlacementAssessmentResultSchema.safeParse({
       estimatedLevel: 'B1',
-      verifiedLevel: 'B1',
+      verifiedLevel: null,
       overallScore: 60,
       skillScores: { grammar: 60, vocabulary: 65, reading: 55, writing: 60 },
       strengths: ['Everyday vocabulary'],
       weaknesses: ['Conditional tenses'],
       recommendedDailyMinutes: 20,
-      summary: 'Solid intermediate foundation with room to improve complex clauses.',
+      summary: 'Preliminary B1 estimate from this short assessment; continue learning to refine the level with more evidence.',
     });
     expect(validPlacement.success).toBe(true);
+    expect(validPlacement.success && validPlacement.data.verifiedLevel).toBeNull();
+    expect(validPlacement.success && validPlacement.data.summary).toContain('Preliminary');
 
     const validTutor = AiTutorReplySchema.safeParse({
       reply: 'Great question! Let us practice past tense together.',

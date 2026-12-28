@@ -120,12 +120,33 @@ const FR: InterfaceStrings = {
   placementTest: 'Test de niveau',
 };
 
+const AR: InterfaceStrings = {
+  appName: 'LangLearn',
+  welcomeTagline: 'تعلّم اللغة بالذكاء الاصطناعي وفق مستواك.',
+  signIn: 'تسجيل الدخول',
+  signUp: 'إنشاء حساب',
+  forgotPassword: 'هل نسيت كلمة المرور؟',
+  home: 'الرئيسية',
+  learn: 'تعلّم',
+  tutor: 'المعلّم الذكي',
+  progress: 'التقدّم',
+  profile: 'الملف الشخصي',
+  settings: 'الإعدادات',
+  dailyGoal: 'الهدف اليومي',
+  streak: 'سلسلة الأيام',
+  totalXp: 'إجمالي XP',
+  startLesson: 'ابدأ الدرس',
+  continueLearning: 'تابع التعلّم',
+  placementTest: 'اختبار تحديد المستوى',
+};
+
 export const INTERFACE_TRANSLATIONS: Record<LanguageCode, InterfaceStrings> = {
   en: EN,
   tr: TR,
   de: DE,
   es: ES,
   fr: FR,
+  ar: AR,
 };
 
 export function getInterfaceStrings(locale: string | undefined): InterfaceStrings {

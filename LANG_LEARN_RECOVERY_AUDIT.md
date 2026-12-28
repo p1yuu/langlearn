@@ -1,4 +1,6 @@
-# LangLearn — Recovery & Pre-MVP Audit Report
+# LangLearn — Recovery & Pre-MVP Audit Report (Historical)
+
+> Superseded snapshot. This document describes the repository before the LangLearn implementation began on 2026-12-09. It is retained for provenance only; use `LANGLEARN_PRODUCTION_READINESS.md`, `LANGLEARN_DIRECTIVE-011_EXECUTION_REPORT.md`, and the current test commands for present state.
 
 **Audit Date:** 2026-12-09  
 **Workspace Audited:** `c:\Users\ahmet\Desktop\langlearn`  

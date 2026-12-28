@@ -66,13 +66,13 @@ async function run() {
     'POST'
   );
   assert.equal(qRes.status, 200, `placement-assess failed: ${JSON.stringify(qRes.json)}`);
-  assert.ok(qRes.json.assessment.verifiedLevel, 'Expected verifiedLevel in placement assessment');
+  assert.ok(qRes.json.assessment.estimatedLevel, 'Expected preliminary estimatedLevel in placement assessment');
 
   // 4. Personalized Curriculum Generation
   const currRes = await callFn('curriculum-generate', token, {
     languageCode: 'en',
     goalSlug: 'career',
-    currentLevel: qRes.json.assessment.verifiedLevel,
+    currentLevel: qRes.json.assessment.estimatedLevel,
     dailyMinutes: 20,
   });
   assert.equal(currRes.status, 200, `curriculum-generate failed: ${JSON.stringify(currRes.json)}`);

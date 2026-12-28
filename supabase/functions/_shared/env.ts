@@ -1,4 +1,4 @@
-export type AiProviderName = 'mock' | 'openai' | 'anthropic' | 'gemini';
+export type AiProviderName = 'mock' | 'openai' | 'anthropic' | 'gemini' | 'ollama';
 
 export interface ServerEnv {
   supabaseUrl: string;
@@ -11,6 +11,7 @@ export interface ServerEnv {
   openaiApiKey?: string;
   anthropicApiKey?: string;
   geminiApiKey?: string;
+  ollamaBaseUrl?: string;
   rateLimitPerMinute: number;
 }
 
@@ -25,7 +26,7 @@ export function getServerEnv(): ServerEnv {
 
   const rawProvider = (Deno.env.get('AI_PROVIDER') ?? 'mock').toLowerCase();
   const aiProvider: AiProviderName =
-    rawProvider === 'openai' || rawProvider === 'anthropic' || rawProvider === 'gemini'
+    rawProvider === 'openai' || rawProvider === 'anthropic' || rawProvider === 'gemini' || rawProvider === 'ollama'
       ? rawProvider
       : 'mock';
 
@@ -38,12 +39,13 @@ export function getServerEnv(): ServerEnv {
     supabaseAnonKey,
     supabaseServiceRoleKey,
     aiProvider,
-    aiModel: Deno.env.get('AI_MODEL') ?? (aiProvider === 'mock' ? 'mock-v1' : 'gpt-4o-mini'),
+    aiModel: Deno.env.get('AI_MODEL') ?? (aiProvider === 'mock' ? 'mock-v1' : aiProvider === 'ollama' ? 'qwen3:1.7b' : 'gpt-4o-mini'),
     aiTimeoutMs,
     aiMaxRetries,
     openaiApiKey: Deno.env.get('OPENAI_API_KEY') || undefined,
     anthropicApiKey: Deno.env.get('ANTHROPIC_API_KEY') || undefined,
     geminiApiKey: Deno.env.get('GEMINI_API_KEY') || undefined,
+    ollamaBaseUrl: Deno.env.get('OLLAMA_BASE_URL') || 'http://host.docker.internal:11434',
     rateLimitPerMinute,
   };
 }

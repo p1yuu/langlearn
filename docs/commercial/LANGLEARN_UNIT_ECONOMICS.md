@@ -1,0 +1,3 @@
+# LangLearn Consumer Unit Economics
+
+Run `npm run economics:test`. Machine-readable assumptions/output are in `LANGLEARN_UNIT_ECONOMICS_OUTPUT.json`. The model covers 100/1,000/10,000/50,000/100,000 active users, free/premium mix, conversion, monthly/annual price scenarios, churn/retention inputs, AI tokens, STT/TTS minutes, hosting/PostgreSQL/storage/bandwidth, monitoring/support, content/localization, store/payment fees, refunds, acquisition and fixed costs. It reports MRR, ARR, margins, profit, user costs, AI cost, break-even/payback and 25k–300k TRY targets under low/expected/high usage. All provider costs and outcomes are configurable; no financial guarantee.

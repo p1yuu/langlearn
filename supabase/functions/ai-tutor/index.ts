@@ -9,6 +9,7 @@ import { logError } from '../_shared/logger.ts';
 const RequestSchema = z.object({
   conversationId: z.string().uuid().optional(),
   languageCode: z.enum(['en', 'de', 'es', 'fr', 'tr']).default('en'),
+  learningField: z.enum(['general','business','medical','software','cybersecurity','legal','finance','tourism','aviation','engineering','academic','hospitality']).default('general'),
   mode: TeachingModeSchema.default('explain'),
   message: z.string().min(1).max(2000),
 });
@@ -40,6 +41,7 @@ Deno.serve(async (req) => {
 
     // Compact authorized student context (never bloated raw history)
     const studentCtx = await buildCompactStudentContext(auth.serviceClient, auth.user.id, lang.id);
+    const fieldLabel = parsed.data.learningField === 'general' ? 'General English' : `${parsed.data.learningField} English`;
 
     let conversationId = parsed.data.conversationId;
     let existingSummary = '';
@@ -93,6 +95,7 @@ Deno.serve(async (req) => {
         `You are LangLearn AI Teacher 2.0 teaching ${lang.name}.`,
         `Student CEFR level: ${studentCtx.currentLevel} (verified: ${studentCtx.verifiedLevel ?? 'unverified'}).`,
         `Mode: ${parsed.data.mode}.`,
+        `Learning pathway: ${fieldLabel}. Use terminology, examples, role-plays, and recommendations from this field while keeping explanations appropriate to the student's CEFR level.`,
         `Weak areas: ${JSON.stringify(studentCtx.weakAreas)}.`,
         `Recent mistakes: ${JSON.stringify(studentCtx.recentMistakes)}.`,
         studentCtx.prerequisiteGaps.length ? `Prerequisite gaps: ${JSON.stringify(studentCtx.prerequisiteGaps)}.` : '',
@@ -100,12 +103,14 @@ Deno.serve(async (req) => {
         studentCtx.memorizationVsUnderstandingRisk ? 'ALERT: Student shows vocabulary memorization without contextual grammar/writing application. Test contextual understanding rather than rote recall.' : '',
         existingSummary ? `Conversation summary: ${existingSummary}` : '',
         'Adapt explanations to CEFR level. Do not teach concepts far beyond student readiness—bridge prerequisite gaps first. In practice/revision modes, provide a Socratic hint before revealing answers. For mistakes, return mistakeBreakdown with exactError, whyIncorrect, correctedVersion, underlyingRule, newExample, verificationQuestion. Stay strictly focused on language education.',
+        'Return exactly one JSON object matching the response contract. reply must be a string. vocabularyHighlights must be an array of objects with term, meaning and example (use [] when empty). mistakeBreakdown must be one object with its named fields or null; never return an array or string for it. Use null for optional text fields when absent. Do not stringify nested objects or arrays.',
       ]
         .filter(Boolean)
         .join(' '),
       userPrompt: JSON.stringify({
         recentHistory: orderedHistory,
         message: parsed.data.message,
+        learningField: parsed.data.learningField,
       }),
       payload: {
         languageCode: lang.code,
@@ -118,6 +123,7 @@ Deno.serve(async (req) => {
         recommendedNextLesson: studentCtx.recommendedNextLesson,
         memorizationVsUnderstandingRisk: studentCtx.memorizationVsUnderstandingRisk,
         message: parsed.data.message,
+        learningField: parsed.data.learningField,
         history: orderedHistory,
       },
     });

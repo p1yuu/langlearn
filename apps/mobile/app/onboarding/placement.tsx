@@ -17,17 +17,19 @@ import {
 import {
   fetchPlacementQuestions,
   generatePersonalizedCurriculum,
+  markOnboardingCompleted,
   submitPlacementAssessment,
 } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { RADII, SPACING } from '../../src/theme/tokens';
+import { LangoMascot } from '../../src/components/illustrations';
 
 export default function PlacementAssessmentScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { colors } = useTheme();
-  const { activeLanguageCode, selectedGoalSlug, dailyGoalMinutes, estimatedLevel } = useAppStore();
+  const { activeLanguageCode, selectedGoalSlug, dailyGoalMinutes, estimatedLevel, learningField } = useAppStore();
 
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -69,10 +71,13 @@ export default function PlacementAssessmentScreen() {
       await generatePersonalizedCurriculum({
         languageCode: activeLanguageCode,
         goalSlug: selectedGoalSlug,
-        currentLevel: result?.verifiedLevel ?? result?.estimatedLevel ?? estimatedLevel,
+        currentLevel: result?.estimatedLevel ?? estimatedLevel,
         dailyMinutes: result?.recommendedDailyMinutes ?? dailyGoalMinutes,
+        learningField,
       });
+      await markOnboardingCompleted();
       await queryClient.invalidateQueries({ queryKey: ['curriculum'] });
+      await queryClient.invalidateQueries({ queryKey: ['profile_bundle'] });
       router.replace('/(tabs)/home');
     } catch (e) {
       setSubmitError((e as Error).message);
@@ -99,12 +104,13 @@ export default function PlacementAssessmentScreen() {
   if (result) {
     return (
       <Screen>
+        <View style={[styles.resultHero, { backgroundColor: colors.primarySoft }]}><LangoMascot mood="celebrate" size={94} /><View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>A NEW WORLD AWAITS</Text><Text style={[styles.title, { color: colors.text }]}>Assessment complete</Text></View></View>
         <Badge label="Assessment Complete" tone="success" />
-        <Text style={[styles.title, { color: colors.text }]}>
-          Verified Level: {result.verifiedLevel ?? result.estimatedLevel}
+        <Text style={[styles.title, { color: colors.text }]}> 
+          Preliminary level estimate: {result.estimatedLevel}
         </Text>
         <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-          Self-estimated: {estimatedLevel} • AI-verified: {result.verifiedLevel ?? result.estimatedLevel} • Overall: {result.overallScore}%
+          Self-estimated: {estimatedLevel} • Raw assessment score: {result.overallScore}%
         </Text>
 
         <Card>
@@ -121,6 +127,10 @@ export default function PlacementAssessmentScreen() {
             </View>
           ))}
         </Card>
+
+        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+          This is an early estimate from a short assessment, not a formal CEFR certification. Continue learning so your level can be refined with more evidence.
+        </Text>
 
         <Card>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Summary</Text>
@@ -148,8 +158,9 @@ export default function PlacementAssessmentScreen() {
 
   return (
     <Screen>
+      <View style={[styles.assessmentHero, { backgroundColor: colors.primarySoft }]}><View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>STEP 3 OF 3</Text><Text style={[styles.title, { color: colors.text }]}>Find your starting point</Text><Text style={{ color: colors.textSecondary }}>A few playful questions help Lango choose your first trail.</Text></View><LangoMascot mood="teach" size={82} /></View>
       <View style={styles.rowBetween}>
-        <Text style={[styles.title, { color: colors.text }]}>Placement Test</Text>
+        <View><Text style={[styles.sectionTitle, { color: colors.text }]}>Placement Test</Text><Text style={{ color: colors.textMuted, fontSize: 12 }}>One step at a time</Text></View>
         <Badge label={`${answeredCount}/${questions.length} answered`} />
       </View>
       <ProgressBar value={(answeredCount / questions.length) * 100} />
@@ -182,6 +193,9 @@ export default function PlacementAssessmentScreen() {
                   return (
                     <Pressable
                       key={opt}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Answer: ${opt}`}
+                      accessibilityState={{ selected }}
                       onPress={() => setAnswers((prev) => ({ ...prev, [qId]: opt }))}
                       style={[
                         styles.optionBtn,
@@ -216,7 +230,10 @@ export default function PlacementAssessmentScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 22, fontWeight: '800' },
+  assessmentHero: { borderRadius: RADII.lg, padding: SPACING.md, flexDirection: 'row', alignItems: 'center' },
+  resultHero: { borderRadius: RADII.lg, padding: SPACING.md, flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  title: { fontSize: 22, fontWeight: '900' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   passageBox: { padding: SPACING.md, borderRadius: RADII.md },

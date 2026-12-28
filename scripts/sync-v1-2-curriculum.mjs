@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';
-import { GLOBAL_ENGLISH_CURRICULUM_V1_2, validateCurriculumCatalog } from '../packages/shared/src/index.ts';
+import { GLOBAL_ENGLISH_CURRICULUM_V1_2 } from '../packages/shared/src/curriculum-v1-2.ts';
+import { validateCurriculumCatalog } from '../packages/shared/src/content-validator.ts';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:56421';
 const SERVICE_ROLE_KEY =

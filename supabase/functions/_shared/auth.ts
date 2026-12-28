@@ -8,23 +8,6 @@ export interface AuthContext {
   serviceClient: SupabaseClient;
 }
 
-// In-memory per-isolate sliding window rate limiter (complemented by DB daily quota)
-const minuteBuckets = new Map<string, { count: number; resetAt: number }>();
-
-export function checkMinuteRateLimit(userId: string, maxPerMinute: number): boolean {
-  const now = Date.now();
-  const entry = minuteBuckets.get(userId);
-  if (!entry || now >= entry.resetAt) {
-    minuteBuckets.set(userId, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= maxPerMinute) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
-}
-
 export async function requireAuth(req: Request): Promise<AuthContext | Response> {
   const authHeader = req.headers.get('Authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -56,10 +39,18 @@ export async function requireAuth(req: Request): Promise<AuthContext | Response>
 export async function enforceAiQuota(
   serviceClient: SupabaseClient,
   userId: string,
-  tokensEstimated = 500
+  tokensEstimated = 500,
+  endpoint = 'ai'
 ): Promise<Response | { remainingRequests: number; resetAt: string }> {
   const env = getServerEnv();
-  if (!checkMinuteRateLimit(userId, env.rateLimitPerMinute)) {
+  const { data: rateData, error: rateError } = await serviceClient.rpc('consume_ai_rate_limit', {
+    p_user_id: userId, p_endpoint: endpoint, p_limit: env.rateLimitPerMinute, p_window_seconds: 60,
+  });
+  if (rateError) {
+    return errorResponse('RATE_LIMIT_CHECK_FAILED', 'Unable to verify request rate limit.', 503);
+  }
+  const rateRow = Array.isArray(rateData) ? rateData[0] : rateData;
+  if (!rateRow?.allowed) {
     return errorResponse('RATE_LIMITED', 'Too many AI requests. Please wait a moment.', 429);
   }
 

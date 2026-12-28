@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    await auth.serviceClient.from('exercise_attempts').insert({
+    const { data: attemptRow } = await auth.serviceClient.from('exercise_attempts').insert({
       user_id: auth.user.id,
       exercise_id: exercise.id,
       lesson_id: exercise.lesson_id,
@@ -153,7 +153,7 @@ Deno.serve(async (req) => {
       error_severity: evaluation.errorSeverity,
       score: evaluation.score,
       ai_feedback_json: { ...evaluation, gradedBy },
-    });
+    }).select('id').single();
 
     // Update deterministic skill_mastery (overall + objective)
     const masteryOverall = await updateSkillMasteryServer(auth.serviceClient, {
@@ -210,7 +210,18 @@ Deno.serve(async (req) => {
         });
       }
 
-      await auth.serviceClient.from('student_mistakes').insert({
+      const errorIdentity = `${exercise.skill_area}:${topicKey}`;
+      const { data: priorMistake } = await auth.serviceClient
+        .from('student_mistakes')
+        .select('id, occurrence_count')
+        .eq('user_id', auth.user.id)
+        .eq('error_identity', errorIdentity)
+        .eq('source_attempt_id', attemptRow?.id ?? '00000000-0000-0000-0000-000000000000')
+        .maybeSingle();
+      if (priorMistake) {
+        await auth.serviceClient.from('student_mistakes').update({ occurrence_count: priorMistake.occurrence_count + 1, last_observed_at: new Date().toISOString() }).eq('id', priorMistake.id);
+      } else {
+        await auth.serviceClient.from('student_mistakes').insert({
         user_id: auth.user.id,
         language_id: lessonObj.language_id,
         skill_area: exercise.skill_area,
@@ -219,7 +230,13 @@ Deno.serve(async (req) => {
         user_input: parsed.data.userAnswer,
         expected_output: evaluation.correctedAnswer,
         explanation: evaluation.explanation,
-      });
+        source_attempt_id: attemptRow?.id ?? null,
+        error_identity: errorIdentity,
+        last_observed_at: new Date().toISOString(),
+        provider: gradedBy,
+        review_status: 'unreviewed',
+        });
+      }
     } else {
       await Promise.all([
         auth.serviceClient

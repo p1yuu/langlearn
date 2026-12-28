@@ -10,7 +10,7 @@ export const CEFR_RANK: Record<CefrLevel, number> = {
   C2: 6,
 };
 
-export const SUPPORTED_LANGUAGES = ['en', 'de', 'es', 'fr', 'tr'] as const;
+export const SUPPORTED_LANGUAGES = ['en', 'de', 'es', 'fr', 'tr', 'ar'] as const;
 export type LanguageCode = (typeof SUPPORTED_LANGUAGES)[number];
 
 export interface LanguageMetadata {
@@ -68,6 +68,15 @@ export const LANGUAGE_CATALOG: Record<LanguageCode, LanguageMetadata> = {
     isLearningSupported: true,
     contentStatus: 'ai_dynamic',
     availableLevels: ['A1', 'A2', 'B1'],
+  },
+  ar: {
+    code: 'ar',
+    name: 'Arabic',
+    nativeName: 'العربية',
+    isInterfaceSupported: true,
+    isLearningSupported: false,
+    contentStatus: 'coming_soon',
+    availableLevels: ['A1'],
   },
 };
 

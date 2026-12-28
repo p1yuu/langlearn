@@ -1,0 +1,26 @@
+# Investor Demo Checklist
+
+- [x] App launches at `http://localhost:8082`.
+- [x] Physical-phone Expo Go launcher is available through `scripts/start-investor-phone.ps1` with LAN Supabase configuration.
+- [x] Local Supabase and migrations are running.
+- [x] Registration/login/onboarding routes exist and are connected.
+- [x] Onboarding asks language, goal, level, daily minutes, and learning field.
+- [x] General and specialized fields are selectable.
+- [x] Field can be changed from Learn without losing the active path.
+- [x] Field selection persists after reload.
+- [x] Each specialized field has 3 units, 15 lessons, and 45 field-specific exercises.
+- [x] Specialized lessons include dialogue, vocabulary, fill-blank, and speaking prompts.
+- [x] Specialized roadmap progression is mastery-gated with locked prerequisites.
+- [x] AI Tutor receives the selected learning field and returns field-specific context.
+- [x] Roadmap shows open, locked, and completed lesson states.
+- [x] Lesson answer evaluation and feedback work.
+- [x] XP/streak/progress screens are connected to persisted records.
+- [x] Non-blocking energy mechanic is persisted with the learning streak and visible on Home.
+- [x] Privacy-conscious local cohort leaderboard is connected to persisted XP/streak data.
+- [x] Daily quests are calculated from lesson and XP activity and link to the next lesson.
+- [x] Vocabulary SRS, writing, speaking, and AI Tutor routes are reachable.
+- [x] Vocabulary SRS final-card flow ends cleanly with a completion state and progress navigation.
+- [x] Progress screen has mobile-safe proficiency ring, skill radar, and colored mastery bar charts.
+- [x] AI E2E passes in local mock mode.
+- [x] DB/RLS, unit, mobile, lint, and Android export checks pass.
+- [ ] Hosted provider, physical-device microphone, billing, and store acceptance remain external gates.

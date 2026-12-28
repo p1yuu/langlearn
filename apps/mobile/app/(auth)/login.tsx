@@ -6,8 +6,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, Card, Input, Screen } from '../../src/components/ui';
 import { supabase } from '../../src/lib/supabase';
+import { trackActivationEvent } from '../../src/lib/activation';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { SPACING } from '../../src/theme/tokens';
+import { LangoMascot } from '../../src/components/illustrations';
 
 const LoginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -39,11 +41,16 @@ export default function LoginScreen() {
       setServerError(error.message);
       return;
     }
+    void trackActivationEvent('registration_completed', 'milestone', { confirmedLogin: true });
     router.replace('/(tabs)/home');
   };
 
   return (
     <Screen>
+      <View style={[styles.hero, { backgroundColor: colors.primarySoft }]}>
+        <View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>YOUR TRAIL IS WAITING</Text><Text style={[styles.heroCopy, { color: colors.text }]}>Ready for one more small win?</Text></View>
+        <LangoMascot mood="wave" size={82} />
+      </View>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>Welcome back</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
@@ -98,7 +105,12 @@ export default function LoginScreen() {
           onPress={handleSubmit(onSubmit)}
         />
 
-        <Pressable onPress={() => router.push('/(auth)/forgot-password')} style={styles.linkBtn}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Forgot password?"
+          onPress={() => router.push('/(auth)/forgot-password')}
+          style={styles.linkBtn}
+        >
           <Text style={{ color: colors.primary, fontWeight: '600' }}>Forgot password?</Text>
         </Pressable>
       </Card>
@@ -107,6 +119,9 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  hero: { borderRadius: 24, padding: SPACING.md, flexDirection: 'row', alignItems: 'center' },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  heroCopy: { fontSize: 20, fontWeight: '900' },
   header: { gap: 4, marginTop: SPACING.md },
   title: { fontSize: 26, fontWeight: '800' },
   subtitle: { fontSize: 14 },

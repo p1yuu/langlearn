@@ -79,6 +79,7 @@ function RootNavigator() {
         <Stack.Screen name="practice/vocabulary" options={{ title: 'Vocabulary SRS' }} />
         <Stack.Screen name="practice/writing" options={{ title: 'Writing Studio' }} />
         <Stack.Screen name="practice/speaking" options={{ title: 'Speaking Practice' }} />
+        <Stack.Screen name="premium" options={{ title: 'Premium' }} />
       </Stack>
     </>
   );

@@ -187,6 +187,34 @@ class GeminiProvider implements AiProvider {
   }
 }
 
+class OllamaProvider implements AiProvider {
+  readonly name = 'ollama';
+  constructor(private readonly baseUrl: string, readonly model: string, private readonly timeoutMs: number) {}
+
+  async completeJson(req: AiCompletionRequest): Promise<AiRawResponse> {
+    const taskContract = req.task === 'ai_tutor'
+      ? 'The JSON object MUST contain a non-empty string field named reply. It MAY contain teachingMode, socraticHint, correctedUserMessage, mistakeBreakdown, grammarTip, vocabularyHighlights, followUpQuestion, and updatedContextSummary. Do not omit reply.'
+      : '';
+    const res = await fetchWithTimeout(`${this.baseUrl.replace(/\/$/, '')}/api/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: this.model,
+        stream: false,
+        format: 'json',
+        keep_alive: '10m',
+        options: { temperature: 0.2, num_predict: 512 },
+        messages: [{ role: 'system', content: `${req.systemPrompt}\n${taskContract}\nReturn one JSON object only. Do not think aloud or use markdown.` }, { role: 'user', content: req.userPrompt }],
+      }),
+    }, this.timeoutMs);
+    if (res.status === 429) throw new AiProviderError('RATE_LIMIT', 'Ollama rate limit exceeded.', true);
+    if (!res.ok) throw new AiProviderError('PROVIDER_ERROR', `Ollama HTTP ${res.status}`, res.status >= 500);
+    const data = await res.json();
+    const content = data?.message?.content;
+    if (!content || typeof content !== 'string') throw new AiProviderError('MALFORMED_RESPONSE', 'Ollama returned empty content.', true);
+    return { content, provider: this.name, model: this.model, tokensUsed: Number(data?.eval_count ?? 0) + Number(data?.prompt_eval_count ?? 0) };
+  }
+}
+
 function scoreToCefr(score: number): 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' {
   if (score >= 90) return 'C2';
   if (score >= 78) return 'C1';
@@ -246,7 +274,7 @@ class MockAiProvider implements AiProvider {
       const overallScore = Math.round(
         (skillScores.grammar + skillScores.vocabulary + skillScores.reading + skillScores.writing) / 4
       );
-      const verifiedLevel = scoreToCefr(overallScore);
+      const estimatedLevel = scoreToCefr(overallScore);
 
       const weakEntry = Object.entries(skillScores).sort((a, b) => a[1] - b[1])[0];
       const strongEntry = Object.entries(skillScores).sort((a, b) => b[1] - a[1])[0];
@@ -256,14 +284,15 @@ class MockAiProvider implements AiProvider {
         model: this.model,
         tokensUsed: 240,
         content: JSON.stringify({
-          estimatedLevel: verifiedLevel,
-          verifiedLevel,
+          estimatedLevel,
+          // A five-question local assessment is not a validated CEFR exam.
+          verifiedLevel: null,
           overallScore,
           skillScores,
           strengths: [`Strongest performance in ${strongEntry[0]} (${strongEntry[1]}%)`],
           weaknesses: [`Focus needed on ${weakEntry[0]} (${weakEntry[1]}%)`],
           recommendedDailyMinutes: overallScore < 50 ? 20 : 15,
-          summary: `Verified CEFR ${verifiedLevel} placement (${overallScore}% overall). Your curriculum prioritizes ${weakEntry[0]} while reinforcing ${strongEntry[0]}.`,
+          summary: `Preliminary ${estimatedLevel} estimate from this short assessment (${overallScore}% raw score). Continue learning to refine your level. Your curriculum prioritizes ${weakEntry[0]} while reinforcing ${strongEntry[0]}.`,
           questionEvaluations,
         }),
       };
@@ -273,6 +302,11 @@ class MockAiProvider implements AiProvider {
       const langName = String(p.languageName ?? 'Target Language');
       const currentLevel = String(p.currentLevel ?? 'A1') as 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
       const goalTitle = String(p.goalTitle ?? 'Daily Conversation');
+      const learningField = String(p.learningField ?? 'general');
+      const fieldLabels: Record<string, string> = { general: 'General English', business: 'Business English', medical: 'Medical English', software: 'Software English', cybersecurity: 'Cybersecurity English', legal: 'Legal English', finance: 'Finance English', tourism: 'Tourism English', aviation: 'Aviation English', engineering: 'Engineering English', academic: 'Academic English', hospitality: 'Hospitality English' };
+      const fieldLabel = fieldLabels[learningField] ?? 'General English';
+      const fieldContext: Record<string, string> = { general: 'everyday conversations', business: 'meetings, stakeholders and email decisions', medical: 'patient history, symptoms and clinical handoffs', software: 'repositories, deployments and product tickets', cybersecurity: 'incidents, vulnerabilities and mitigation', legal: 'clauses, liability and client communication', finance: 'forecasts, portfolios and risk reviews', tourism: 'reservations, itineraries and guest service', aviation: 'clearance, safety and passenger announcements', engineering: 'specifications, tolerances and prototypes', academic: 'lectures, evidence and research methods', hospitality: 'concierge requests, amenities and check-out' };
+      const context = fieldContext[learningField] ?? fieldContext.general;
       const weaknesses = (p.weaknesses as string[]) ?? ['Core Grammar'];
 
       return {
@@ -280,39 +314,39 @@ class MockAiProvider implements AiProvider {
         model: this.model,
         tokensUsed: 320,
         content: JSON.stringify({
-          pathTitle: `${langName} ${currentLevel} — ${goalTitle} Plan`,
-          pathDescription: `Personalized ${currentLevel} curriculum focused on ${goalTitle.toLowerCase()} and strengthening ${weaknesses.join(', ')}.`,
+          pathTitle: `${langName} ${currentLevel} — ${fieldLabel} Plan`,
+          pathDescription: `Personalized ${currentLevel} curriculum for ${context}, focused on ${goalTitle.toLowerCase()} and strengthening ${weaknesses.join(', ')}.`,
           targetLevel: currentLevel,
           focusAreas: weaknesses.length ? weaknesses.slice(0, 4) : ['Grammar', 'Vocabulary', 'Conversation'],
           modules: [
             {
-              title: `Module 1: Core ${currentLevel} Foundations`,
-              objective: `Build essential sentence patterns and high-frequency vocabulary for ${goalTitle.toLowerCase()}.`,
+              title: `Module 1: ${fieldLabel} Foundations`,
+              objective: `Build essential sentence patterns and high-frequency vocabulary for ${context}.`,
               levelCode: currentLevel,
               lessons: [
                 {
-                  title: 'Essential Expressions & Sentence Structure',
-                  objective: 'Form accurate statements and polite questions in everyday contexts.',
+                  title: `${fieldLabel}: Essential Expressions`,
+                  objective: `Form accurate statements and polite questions in ${context}.`,
                   lessonType: 'grammar',
                   estimatedMinutes: 10,
                 },
                 {
-                  title: 'High-Frequency Vocabulary in Context',
-                  objective: 'Recognize and apply 8 core terms in short dialogues.',
+                  title: `${fieldLabel}: Vocabulary in Context`,
+                  objective: `Recognize and apply 8 core ${learningField === 'general' ? 'terms' : 'professional terms'} in short dialogues.`,
                   lessonType: 'vocabulary',
                   estimatedMinutes: 8,
                 },
                 {
-                  title: 'Guided Reading & Comprehension',
-                  objective: 'Extract key details from a short real-world passage.',
+                  title: `${fieldLabel}: Guided Reading`,
+                  objective: `Extract key details from a short ${context} passage.`,
                   lessonType: 'reading',
                   estimatedMinutes: 10,
                 },
               ],
             },
             {
-              title: `Module 2: Active Production & Fluency`,
-              objective: `Practice listening, writing, and speaking around ${goalTitle.toLowerCase()}.`,
+              title: `Module 2: ${fieldLabel} Fluency`,
+              objective: `Practice listening, writing, and speaking around ${context}.`,
               levelCode: currentLevel,
               lessons: [
                 {
@@ -339,6 +373,7 @@ class MockAiProvider implements AiProvider {
       const levelCode = String(p.levelCode ?? 'A1');
       const lessonTitle = String(p.lessonTitle ?? 'Core Communication');
       const lessonObjective = String(p.lessonObjective ?? 'Practice essential phrases and grammar.');
+      const learningField = String(p.learningField ?? 'general');
 
       const samples: Record<string, {
         passage: string;
@@ -414,7 +449,17 @@ class MockAiProvider implements AiProvider {
         },
       };
 
-      const s = samples[langCode] ?? samples.en;
+      const fieldSamples: Record<string, typeof samples.en> = {
+        business: { passage: 'Good morning. I am reviewing the agenda before the stakeholder meeting at ten.', translation: 'A professional meeting preparation sentence.', q1Prompt: 'Choose the correct form: "The manager ___ the agenda before the meeting."', q1Opts: ['reviews', 'review', 'reviewing', 'is review'], q1Ans: 'reviews', q2Prompt: 'Fill in the blank: "We need a clear project ___." (plan)', q2Ans: 'plan', vocabTerm: 'stakeholder', vocabTrans: 'a person affected by a project', vocabEx: 'Every stakeholder received the project update.' },
+        medical: { passage: 'The nurse is reviewing the patient history before the clinical handoff.', translation: 'A professional patient-care context.', q1Prompt: 'Choose the correct form: "The nurse ___ the patient history."', q1Opts: ['reviews', 'review', 'reviewing', 'is review'], q1Ans: 'reviews', q2Prompt: 'Fill in the blank: "Please record the patient’s ___." (symptom)', q2Ans: 'symptom', vocabTerm: 'dosage', vocabTrans: 'the amount of medicine to take', vocabEx: 'The doctor explained the dosage clearly.' },
+        software: { passage: 'The developer is reviewing a bug report before the deployment review.', translation: 'A software team context.', q1Prompt: 'Choose the correct form: "The developer ___ the repository every morning."', q1Opts: ['checks', 'check', 'checking', 'is check'], q1Ans: 'checks', q2Prompt: 'Fill in the blank: "The team will fix the ___ before release." (bug)', q2Ans: 'bug', vocabTerm: 'deployment', vocabTrans: 'the release of software', vocabEx: 'The deployment is scheduled for Friday.' },
+        cybersecurity: { passage: 'The analyst is reviewing the incident report before the risk briefing.', translation: 'A security operations context.', q1Prompt: 'Choose the correct form: "The analyst ___ the alert carefully."', q1Opts: ['investigates', 'investigate', 'investigating', 'is investigate'], q1Ans: 'investigates', q2Prompt: 'Fill in the blank: "The team contained the security ___." (breach)', q2Ans: 'breach', vocabTerm: 'mitigation', vocabTrans: 'an action that reduces risk', vocabEx: 'The mitigation plan reduced the impact.' },
+        engineering: { passage: 'The engineer is checking the specification before the prototype review.', translation: 'An engineering design context.', q1Prompt: 'Choose the correct form: "The engineer ___ the tolerance values."', q1Opts: ['checks', 'check', 'checking', 'is check'], q1Ans: 'checks', q2Prompt: 'Fill in the blank: "The team tested the new ___." (prototype)', q2Ans: 'prototype', vocabTerm: 'specification', vocabTrans: 'a detailed technical requirement', vocabEx: 'The specification defines the material tolerance.' },
+        tourism: { passage: 'The receptionist is checking the itinerary before the guests arrive.', translation: 'A travel and guest-service context.', q1Prompt: 'Choose the correct form: "The guide ___ the itinerary every morning."', q1Opts: ['checks', 'check', 'checking', 'is check'], q1Ans: 'checks', q2Prompt: 'Fill in the blank: "I confirmed the hotel ___." (reservation)', q2Ans: 'reservation', vocabTerm: 'itinerary', vocabTrans: 'a plan for a journey', vocabEx: 'The itinerary includes a city tour.' },
+        academic: { passage: 'The researcher is reviewing the evidence before the seminar discussion.', translation: 'An academic study context.', q1Prompt: 'Choose the correct form: "The researcher ___ the evidence carefully."', q1Opts: ['examines', 'examine', 'examining', 'is examine'], q1Ans: 'examines', q2Prompt: 'Fill in the blank: "The paper presents a clear ___." (hypothesis)', q2Ans: 'hypothesis', vocabTerm: 'methodology', vocabTrans: 'the system of methods used in research', vocabEx: 'The methodology explains how the study was conducted.' },
+      };
+      const base = samples[langCode] ?? samples.en;
+      const s = langCode === 'en' && fieldSamples[learningField] ? { ...base, ...fieldSamples[learningField] } : base;
       return {
         provider: this.name,
         model: this.model,
@@ -642,12 +687,23 @@ class MockAiProvider implements AiProvider {
     const levelCode = String(p.levelCode ?? 'A1');
     const langName = String(p.languageName ?? 'English');
     const mode = String(p.mode ?? 'explain');
+    const learningField = String(p.learningField ?? 'general');
+    const fieldLabel = learningField === 'general' ? 'General English' : `${learningField} English`;
+    const fieldTerms: Record<string, string> = {
+      business: 'agenda, stakeholder, negotiation', medical: 'symptom, dosage, patient history',
+      software: 'repository, deployment, bug report', cybersecurity: 'vulnerability, breach, mitigation',
+      legal: 'clause, liability, jurisdiction', finance: 'portfolio, liquidity, forecast',
+      tourism: 'itinerary, reservation, departure', aviation: 'runway, clearance, turbulence',
+      engineering: 'specification, tolerance, prototype', academic: 'hypothesis, evidence, methodology',
+      hospitality: 'concierge, amenity, checkout',
+    };
+    const fieldHint = learningField === 'general' ? '' : ` This ${fieldLabel} session uses ${fieldTerms[learningField] ?? 'professional vocabulary'} in context.`;
     const weakAreas = (p.weakAreas as Array<{ skill: string; topic: string }>) ?? [];
     const recommendedNext = p.recommendedNextLesson as { title?: string; levelCode?: string } | null | undefined;
     const memRisk = Boolean(p.memorizationVsUnderstandingRisk);
     const asksAdvanced = /\b(inversion|subjunctive|c2|c1)\b/i.test(message) && (levelCode === 'A1' || levelCode === 'A2');
     const weakHint = weakAreas.length ? ` Focusing on your weak area: ${weakAreas[0].topic}.` : '';
-    const recHint = recommendedNext?.title ? ` Recommended next lesson: "${recommendedNext.title}".` : '';
+    const recHint = recommendedNext?.title && learningField === 'general' ? ` Recommended next lesson: "${recommendedNext.title}".` : '';
     const memHint = memRisk ? ' Let us test this rule in a real sentence rather than memorizing a word list.' : '';
     const hasMistake = /\bi go yesterday\b|\bhe go\b|\bshe go\b/i.test(message);
 
@@ -660,12 +716,12 @@ class MockAiProvider implements AiProvider {
           ? `[${mode.toUpperCase()} • ${levelCode}] That is an advanced C1/C2 structure beyond your current ${levelCode} readiness. Let us master the prerequisite ${levelCode} foundation first.${recHint}`
           : `[${mode.toUpperCase()} • ${levelCode}] ${
               mode === 'explain' || mode === 'grammar'
-                ? `At ${levelCode}, let us break down this ${langName} concept step by step.${weakHint}${memHint}${recHint}`
+              ? `At ${levelCode}, let us break down this ${langName} concept step by step.${fieldHint}${weakHint}${memHint}${recHint}`
                 : mode === 'revision'
                   ? `Revision session for ${levelCode}.${weakHint} Let us review your recent mistake pattern.${recHint}`
                   : mode === 'exam_prep'
                     ? `Exam Prep (${levelCode}): Focus on task precision, cohesive connectors, and formal register. (Note: practice feedback is not an official exam score.)`
-                    : `Great ${mode} practice in ${langName} (${levelCode})!${weakHint}${memHint}${recHint}`
+                    : `Great ${mode} practice in ${fieldLabel} (${levelCode})!${fieldHint}${weakHint}${memHint}${recHint}`
             }`,
         teachingMode: mode,
         socraticHint:
@@ -686,9 +742,9 @@ class MockAiProvider implements AiProvider {
         grammarTip: `At ${levelCode}, verify subject-verb agreement and time expressions together.`,
         vocabularyHighlights: [
           {
-            term: 'cohesion',
-            meaning: 'logical connection between ideas',
-            example: 'Connectors like "however" improve cohesion.',
+            term: learningField === 'general' ? 'cohesion' : (fieldTerms[learningField] ?? 'professional vocabulary').split(', ')[0],
+            meaning: learningField === 'general' ? 'logical connection between ideas' : `a key term in ${fieldLabel}`,
+            example: learningField === 'general' ? 'Connectors like "however" improve cohesion.' : `Use this ${fieldLabel} term in one clear sentence.`,
           },
         ],
         followUpQuestion: `Can you write one ${levelCode}-level sentence in ${langName} applying this rule?`,
@@ -710,6 +766,9 @@ export function createAiProvider(env: ServerEnv = getServerEnv()): AiProvider {
   if (env.aiProvider === 'gemini') {
     if (!env.geminiApiKey) throw new AiProviderError('CONFIG_ERROR', 'GEMINI_API_KEY is missing.', false);
     return new GeminiProvider(env.geminiApiKey, env.aiModel, env.aiTimeoutMs);
+  }
+  if (env.aiProvider === 'ollama') {
+    return new OllamaProvider(env.ollamaBaseUrl ?? 'http://host.docker.internal:11434', env.aiModel, env.aiTimeoutMs);
   }
   return new MockAiProvider();
 }
@@ -739,6 +798,26 @@ export async function runValidatedAiTask<T>(
         throw new AiProviderError('MALFORMED_RESPONSE', 'AI provider returned invalid JSON.', true);
       }
 
+      // Local small models occasionally emit a partial optional teaching block while
+      // still returning a useful structured reply. Keep the required reply contract
+      // strict, but discard only malformed optional nested fields before validation.
+      if (req.task === 'ai_tutor' && parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+        const tutor = parsedJson as Record<string, unknown>;
+        const breakdown = tutor.mistakeBreakdown;
+        if (breakdown !== undefined && breakdown !== null) {
+          const required = ['exactError', 'whyIncorrect', 'correctedVersion', 'underlyingRule', 'newExample', 'verificationQuestion'];
+          if (
+            typeof breakdown !== 'object' ||
+            required.some((key) => typeof (breakdown as Record<string, unknown>)[key] !== 'string' || !(breakdown as Record<string, unknown>)[key])
+          ) delete tutor.mistakeBreakdown;
+        }
+        if (!Array.isArray(tutor.vocabularyHighlights)) tutor.vocabularyHighlights = [];
+        else tutor.vocabularyHighlights = tutor.vocabularyHighlights.filter((item) => {
+          if (!item || typeof item !== 'object') return false;
+          const value = item as Record<string, unknown>;
+          return ['term', 'meaning', 'example'].every((key) => typeof value[key] === 'string' && value[key]);
+        }).slice(0, 5);
+      }
       const validated = schema.safeParse(parsedJson);
       if (!validated.success) {
         throw new AiProviderError(

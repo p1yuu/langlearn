@@ -29,6 +29,7 @@ android/
 # Supabase local
 supabase/.branches
 supabase/.temp
+.local-backups/
 
 # Logs & OS
 npm-debug.*
@@ -36,6 +37,11 @@ yarn-debug.*
 yarn-error.*
 .DS_Store
 Thumbs.db
+
+# Local QA evidence and runtime state
+artifacts/
+.runtime/
+.local-backups-cycle*/
 
 # Coverage & Test outputs
 coverage/

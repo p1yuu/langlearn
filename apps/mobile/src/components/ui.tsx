@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { RADII, SPACING } from '../theme/tokens';
+import { useAppStore } from '../store/appStore';
 
 export function Screen({
   children,
@@ -24,18 +25,20 @@ export function Screen({
   style?: ViewStyle;
 }) {
   const { colors } = useTheme();
+  const interfaceLocale = useAppStore((state) => state.interfaceLocale);
+  const direction = interfaceLocale === 'ar' ? 'rtl' : 'ltr';
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, direction }]}>
       {scroll ? (
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, style]}
+          contentContainerStyle={[styles.scrollContent, { direction }, style]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.flex, style]}>{children}</View>
+        <View style={[styles.flex, { direction }, style]}>{children}</View>
       )}
     </SafeAreaView>
   );
@@ -118,7 +121,13 @@ export function Button({
           backgroundColor: bg,
           borderColor,
           borderWidth: variant === 'outline' ? 1 : 0,
-          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+          opacity: disabled ? 0.5 : 1,
+          transform: [{ translateY: pressed ? 2 : 0 }],
+          shadowColor: variant === 'primary' ? colors.primary : '#000000',
+          shadowOffset: { width: 0, height: pressed ? 1 : 4 },
+          shadowOpacity: variant === 'outline' ? 0 : 0.22,
+          shadowRadius: 0,
+          elevation: pressed ? 1 : 4,
         },
       ]}
     >
@@ -156,6 +165,7 @@ export function Input({
           },
         ]}
         {...props}
+        accessibilityLabel={props.accessibilityLabel ?? label}
       />
       {error ? (
         <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.danger }]}>
@@ -269,9 +279,15 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 520,
     padding: SPACING.lg,
     gap: SPACING.md,
-    paddingBottom: SPACING.xxl,
+    // Keep the last interactive row above the floating/native tab bar on
+    // Android. The previous value allowed quick-action labels to be clipped
+    // at the ScrollView viewport on shorter devices.
+    paddingBottom: 196,
   },
   card: {
     borderWidth: 1,
@@ -285,6 +301,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
+    borderBottomWidth: 3,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   buttonText: {
     fontSize: 16,

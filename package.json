@@ -10,8 +10,10 @@
   "scripts": {
     "dev:mobile": "npm --workspace=apps/mobile run start",
     "android": "npm --workspace=apps/mobile run android",
+    "android:build:windows": "powershell -ExecutionPolicy Bypass -File scripts/build-android-shortpath.ps1",
     "ios": "npm --workspace=apps/mobile run ios",
     "web": "npm --workspace=apps/mobile run web",
+    "export:android": "npm --workspace=apps/mobile exec -- expo export --platform android",
     "supabase:start": "npx supabase start",
     "supabase:stop": "npx supabase stop",
     "supabase:reset": "npx supabase db reset",
@@ -22,9 +24,22 @@
     "test:mobile": "npm --workspace=apps/mobile run test",
     "test:db": "node scripts/test-db-and-rls.mjs",
     "test:functions": "node scripts/test-edge-functions.mjs",
+    "test:fields": "node scripts/test-field-curriculum.mjs",
+    "demo:seed": "node scripts/seed-investor-demo-account.mjs",
+    "test:controls": "node scripts/test-cycle001-controls.mjs",
+    "test:activation": "node scripts/test-cycle003-activation.mjs",
+    "economics:generate": "node scripts/langlearn-unit-economics.mjs",
+    "economics:test": "npm run economics:generate && node scripts/langlearn-unit-economics-check.mjs",
+    "test:quota-concurrency": "node scripts/test-concurrent-quota.mjs",
+    "test:real-ollama-cycle002": "node scripts/test-real-ollama-cycle002.mjs",
+    "measure:cycle002": "node scripts/measure-cycle002-performance.mjs",
+    "curriculum:sync": "tsx scripts/sync-v1-2-curriculum.mjs",
+    "curriculum:verify": "node scripts/test-v1-2-curriculum.mjs",
+    "release:local": "tsx scripts/release-local.mjs",
     "test": "npm run test:shared && npm run test:mobile"
   },
   "devDependencies": {
+    "tsx": "^4.19.2",
     "typescript": "^5.8.3"
   }
 }

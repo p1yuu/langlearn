@@ -1,4 +1,4 @@
-import type { CurriculumUnitSpec } from './content-validator';
+import type { CurriculumExerciseSpec, CurriculumUnitSpec } from './content-validator';
 
 export const GLOBAL_ENGLISH_CURRICULUM_V1_2: CurriculumUnitSpec[] = [
   // ===================== A1 =====================
@@ -125,6 +125,37 @@ export const GLOBAL_ENGLISH_CURRICULUM_V1_2: CurriculumUnitSpec[] = [
         ],
       },
     ],
+  },
+
+  {
+    id: '50000000-0000-0000-0000-000000000103',
+    cefrLevel: 'A1',
+    domain: 'functional_communication',
+    scenarioTag: 'everyday_conversations',
+    title: 'A1 Unit 3: Daily Routines & Simple Present',
+    description: 'Describe a daily routine, ask about habits, and use simple present forms in context.',
+    learningObjectives: [{ key: 'en_a1_daily_routines', title: 'Daily Routines', description: 'Use simple present statements and questions about everyday habits.' }],
+    prerequisitesSummary: 'Requires A1 Unit 2 (score >= 70%).',
+    teachingExplanation: 'Use the base verb with I/you/we/they and add -s with he/she/it. Use do or does to form present-tense questions.',
+    examples: ['I start work at nine.', 'Does Mina study English every day?'],
+    guidedPracticeNotes: 'Read the routine, underline the time expressions, and transform two statements into questions.',
+    assessmentCriteria: 'Score >= 70% on subject-verb agreement and routine vocabulary.',
+    commonMistakes: ['Adding -s after does', 'Using are with action verbs'],
+    reviewRecommendations: 'Review do/does questions and third-person -s before the next level.',
+    minMasteryThreshold: 70,
+    lessons: [{
+      id: '60000000-0000-0000-0000-000000000103',
+      title: 'My Day in Simple Present', objective: 'Describe routine actions and ask about daily habits.', domain: 'functional_communication', cefrLevel: 'A1', scenarioTag: 'everyday_conversations', estimatedMinutes: 10, minPassScore: 70,
+      prerequisiteLessonIds: ['60000000-0000-0000-0000-000000000102'],
+      contents: [
+        { contentType: 'explanation', title: 'Routine Grammar', body: 'Use I work, you study, and she works. In questions, use Do you work? and Does she study?' },
+        { contentType: 'reading_passage', title: 'Mina\'s Morning', body: 'Mina wakes up at seven, drinks tea, and walks to work. She starts at nine.' },
+      ],
+      exercises: [
+        { id: '70000000-0000-0000-0000-000000000105', skillArea: 'grammar', exerciseType: 'multiple_choice', prompt: 'Mina ___ tea every morning.', instruction: 'Choose the correct verb form.', learningObjective: 'en_a1_daily_routines', correctAnswer: 'drinks', explanation: 'Mina is third-person singular, so the verb takes -s.', cefrLevel: 'A1', difficulty: 1, options: ['drink', 'drinks', 'drinking', 'is drink'] },
+        { id: '70000000-0000-0000-0000-000000000106', skillArea: 'reading', exerciseType: 'reading_comprehension', prompt: 'What time does Mina start work?', instruction: 'Answer with the time from the passage.', learningObjective: 'en_a1_daily_routines', correctAnswer: 'nine', explanation: 'The passage says she starts at nine.', cefrLevel: 'A1', difficulty: 1, options: ['seven', 'nine', 'ten'] },
+      ],
+    }],
   },
 
   // ===================== A2 =====================
@@ -606,3 +637,52 @@ export const GLOBAL_ENGLISH_CURRICULUM_V1_2: CurriculumUnitSpec[] = [
     ],
   },
 ];
+
+// Original beginner expansion: eight connected A1 lessons with topic-specific practice.
+// Kept in source so release synchronization remains deterministic and reviewable.
+const BEGINNER_EXPANSION = [
+  ['home', 'At Home', 'Describe rooms and where everyday objects are.', 'kitchen', 'The cups are in the kitchen.', 'Where are the keys?', 'The keys are on the table.', 'Say where one object is in your home.'],
+  ['schedule', 'My Week', 'Talk about days, times, and regular plans.', 'Monday', 'The class is on Monday.', 'When is the class?', 'It is on Monday morning.', 'Ask a partner about a weekly plan.'],
+  ['directions', 'Finding Places', 'Ask for and give simple directions in town.', 'left', 'Turn left at the bank.', 'Where is the station?', 'Go straight and turn left.', 'Give one safe direction to a visitor.'],
+  ['health', 'Healthy Habits', 'Describe simple health habits and polite needs.', 'water', 'I drink water every morning.', 'What do you need?', 'I need some water, please.', 'Ask politely for help at a pharmacy.'],
+  ['weather', 'Weather Today', 'Describe weather and choose suitable clothing.', 'rainy', 'It is rainy, so I take an umbrella.', 'What is the weather like?', 'It is rainy today.', 'Describe today\'s weather in one sentence.'],
+  ['hobbies', 'Free Time', 'Talk about hobbies and preferences.', 'music', 'I listen to music after work.', 'What do you like?', 'I like music and books.', 'Ask a friend about a hobby.'],
+  ['family', 'People I Know', 'Describe family members and daily roles.', 'sister', 'My sister studies at university.', 'Who is she?', 'She is my sister.', 'Introduce one person you know.'],
+  ['review', 'A1 Everyday Review', 'Combine routine, location, time, and preference language.', 'usually', 'I usually study at home in the evening.', 'Where do you usually study?', 'I usually study at home.', 'Answer a short everyday conversation naturally.'],
+] as const;
+
+let nextExpansionExercise = 700000000;
+const expandedBeginnerUnits: CurriculumUnitSpec[] = BEGINNER_EXPANSION.map(([slug, title, objective, answer, sentence, question, reply, writingPrompt], index) => {
+  const unitNumber = index + 4;
+  const lessonId = `60000000-0000-0000-0000-000000000${String(unitNumber).padStart(3, '0')}`;
+  const objectiveKey = `en_a1_${slug}_journey`;
+  const previousLessonId = index === 0 ? '60000000-0000-0000-0000-000000000103' : `60000000-0000-0000-0000-000000000${String(unitNumber - 1).padStart(3, '0')}`;
+  const exercises = [
+    ['grammar', 'multiple_choice', `Complete: "${sentence}"`, answer, [`${answer}`, 'tomorrow', 'because']],
+    ['vocabulary', 'fill_blank', `Fill the key word: "${sentence.replace(answer, '___')}"`, answer, undefined],
+    ['reading', 'reading_comprehension', `Read the sentence. What is the key word? "${sentence}"`, answer, [answer, 'yesterday', 'never']],
+    ['writing', 'short_writing', writingPrompt, reply, undefined],
+    ['speaking', 'conversation_response', question, reply, undefined],
+    ['vocabulary', 'contextual_vocabulary', `Choose the word that fits this topic: ${title.toLowerCase()}.`, answer, [answer, 'airport', 'passport']],
+    ['grammar', 'grammar_application', `Use the word "${answer}" in a complete A1 sentence.`, sentence, undefined],
+    ['listening', 'listening_comprehension', `Listening script: "${reply}" What is the main detail?`, answer, [answer, 'a number', 'a name']],
+  ] as const;
+  return {
+    id: `50000000-0000-0000-0000-000000000${String(unitNumber).padStart(3, '0')}`,
+    cefrLevel: 'A1', domain: 'functional_communication', scenarioTag: 'everyday_conversations',
+    title: `A1 Unit ${unitNumber}: ${title}`, description: objective,
+    learningObjectives: [{ key: objectiveKey, title, description: objective }],
+    prerequisitesSummary: `Requires the previous A1 journey lesson (score >= 70%).`,
+    teachingExplanation: `${objective} Use short present-tense sentences, clear question forms, and polite replies.`,
+    examples: [sentence, reply], guidedPracticeNotes: `Read the ${title.toLowerCase()} dialogue aloud, then answer the questions without translating word by word.`,
+    assessmentCriteria: 'Score >= 70% across vocabulary, grammar, comprehension, and communication practice.',
+    commonMistakes: ['Leaving out the subject', 'Using an incomplete reply', 'Ignoring the key context word'],
+    reviewRecommendations: 'Repeat the missed activity and add the key word to spaced repetition before continuing.', minMasteryThreshold: 70,
+    lessons: [{ id: lessonId, title, objective, domain: 'functional_communication', cefrLevel: 'A1', scenarioTag: 'everyday_conversations', estimatedMinutes: 12, minPassScore: 70, prerequisiteLessonIds: [previousLessonId],
+      contents: [{ contentType: 'explanation', title: 'Useful Pattern', body: `${sentence} Ask: ${question} Reply: ${reply}` }, { contentType: 'dialogue', title: 'Everyday Exchange', body: `A: ${question} B: ${reply}` }],
+      exercises: exercises.map(([skillArea, exerciseType, prompt, correctAnswer, options]) => ({ id: String(nextExpansionExercise++), skillArea, exerciseType, prompt, instruction: 'Answer using the context from this lesson.', learningObjective: objectiveKey, correctAnswer, explanation: `The answer uses the ${title.toLowerCase()} context and the target word "${answer}".`, cefrLevel: 'A1', difficulty: 1, ...(options ? { options } : {}) })) as CurriculumExerciseSpec[],
+    }],
+  };
+});
+
+GLOBAL_ENGLISH_CURRICULUM_V1_2.push(...expandedBeginnerUnits);

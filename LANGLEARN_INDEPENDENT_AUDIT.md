@@ -28,4 +28,4 @@
   1. `saveOnboardingSelection` in `apps/mobile/src/lib/api.ts` did not deactivate previous `user_language_profiles` rows when switching languages. **Fixed**.
   2. `apps/mobile/app/lesson/[id].tsx` and `apps/mobile/app/(tabs)/learn.tsx` swallowed errors on answer evaluation, lesson completion, and curriculum regeneration. **Fixed** with explicit error states and alerts.
   3. `apps/mobile/app/(tabs)/home.tsx` did not hydrate `useAppStore` (`activeLanguageCode`, `interfaceLocale`, `dailyGoalMinutes`, `estimatedLevel`) from PostgreSQL on reload. **Fixed**.
-- **Limitation:** Interactive visual rendering on a physical Android emulator/device or iOS simulator was not run in this headless environment; UI verification is based on Jest + React Native Testing Library and Android Metro/Hermes bundle compilation.
+- **Limitation:** Interactive verification was completed on the Android `lang_avd` emulator with the current APK and Metro bundle, including microphone permission and recording. A physical handset and iOS simulator were not available in this environment.

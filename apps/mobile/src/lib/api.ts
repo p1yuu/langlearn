@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import { supabase, supabaseUrl } from './supabase';
+import { trackActivationEvent } from './activation';
 import type {
   AiTutorReply,
   AnswerEvaluation,
@@ -10,6 +11,11 @@ import type {
   WritingEvaluation,
   WritingTaskType,
 } from '@langlearn/shared';
+import type { LearningField } from '../store/appStore';
+
+function throwOnError(error: { message: string } | null | undefined): void {
+  if (error) throw new Error(error.message);
+}
 
 async function invokeFunction<T>(name: string, body?: Record<string, unknown>, method: 'POST' | 'GET' = 'POST'): Promise<T> {
   const { data, error } = await supabase.functions.invoke<T>(name, {
@@ -44,11 +50,12 @@ export async function fetchLearningGoals() {
 }
 
 export async function fetchProfileBundle() {
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  throwOnError(userError);
   const userId = userData.user?.id;
   if (!userId) return null;
 
-  const [{ data: profile }, { data: streak }, { data: langProfiles }, { data: usage }] =
+  const [profileRes, streakRes, langProfilesRes, usageRes] =
     await Promise.all([
       supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
       supabase.from('learning_streaks').select('*').eq('user_id', userId).maybeSingle(),
@@ -60,11 +67,13 @@ export async function fetchProfileBundle() {
       supabase.from('usage_limits').select('*').eq('user_id', userId).maybeSingle(),
     ]);
 
+  [profileRes, streakRes, langProfilesRes, usageRes].forEach((result) => throwOnError(result.error));
+
   return {
-    profile,
-    streak,
-    activeLanguageProfile: langProfiles?.[0] ?? null,
-    usage,
+    profile: profileRes.data,
+    streak: streakRes.data,
+    activeLanguageProfile: langProfilesRes.data?.[0] ?? null,
+    usage: usageRes.data,
   };
 }
 
@@ -74,32 +83,41 @@ export async function saveOnboardingSelection(params: {
   dailyGoalMinutes: number;
   interfaceLocale: LanguageCode;
   displayName?: string;
+  learningField?: LearningField;
 }) {
   const { data: userData } = await supabase.auth.getUser();
   const userId = userData.user?.id;
   if (!userId) throw new Error('Not authenticated');
 
-  const [{ data: lang }, { data: goal }] = await Promise.all([
+  const [langRes, goalRes] = await Promise.all([
     supabase.from('languages').select('id').eq('code', params.languageCode).single(),
     supabase.from('learning_goals').select('id').eq('slug', params.goalSlug).maybeSingle(),
   ]);
+  throwOnError(langRes.error);
+  throwOnError(goalRes.error);
+  const lang = langRes.data;
+  const goal = goalRes.data;
 
   if (!lang) throw new Error('Selected language not found');
 
-  await supabase
+  const profileUpdate = await supabase
     .from('profiles')
     .update({
       interface_language_code: params.interfaceLocale,
       daily_goal_minutes: params.dailyGoalMinutes,
       ...(params.displayName ? { display_name: params.displayName } : {}),
-      onboarding_completed: true,
+      // Keep the account in onboarding until the placement/plan step succeeds.
+      // Marking this early makes a half-finished onboarding look complete.
+      onboarding_completed: false,
     })
     .eq('id', userId);
+  throwOnError(profileUpdate.error);
 
-  await supabase
+  const deactivateProfiles = await supabase
     .from('user_language_profiles')
     .update({ is_active: false })
     .eq('user_id', userId);
+  throwOnError(deactivateProfiles.error);
 
   const { error } = await supabase.from('user_language_profiles').upsert(
     {
@@ -107,6 +125,7 @@ export async function saveOnboardingSelection(params: {
       language_id: lang.id,
       goal_id: goal?.id ?? null,
       daily_target_minutes: params.dailyGoalMinutes,
+      learning_field_code: params.learningField ?? 'general',
       is_active: true,
     },
     { onConflict: 'user_id,language_id' }
@@ -114,12 +133,22 @@ export async function saveOnboardingSelection(params: {
   if (error) throw error;
 }
 
+export async function saveLearningField(field: LearningField) {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) throw new Error('Not authenticated');
+  const { error } = await supabase.from('user_language_profiles').update({ learning_field_code: field }).eq('user_id', userId).eq('is_active', true);
+  throwOnError(error);
+}
+
 export async function fetchPlacementQuestions(languageCode: LanguageCode) {
-  const { data: lang } = await supabase
+  const langRes = await supabase
     .from('languages')
     .select('id')
     .eq('code', languageCode)
     .single();
+  throwOnError(langRes.error);
+  const lang = langRes.data;
   if (!lang) return [];
 
   const { data, error } = await supabase
@@ -135,7 +164,9 @@ export async function submitPlacementAssessment(params: {
   languageCode: LanguageCode;
   answers: { questionId: string; userResponse: string }[];
 }) {
-  return invokeFunction<{ testId: string; assessment: PlacementAssessmentResult }>('placement-assess', params);
+  const result = await invokeFunction<{ testId: string; assessment: PlacementAssessmentResult }>('placement-assess', params);
+  void trackActivationEvent('placement_completed', result.testId, { languageCode: params.languageCode, verifiedLevel: result.assessment.verifiedLevel });
+  return result;
 }
 
 export async function generatePersonalizedCurriculum(params: {
@@ -143,42 +174,61 @@ export async function generatePersonalizedCurriculum(params: {
   goalSlug?: string;
   currentLevel?: CefrLevel;
   dailyMinutes?: number;
+  learningField?: LearningField;
 }) {
-  return invokeFunction<{ path: Record<string, unknown>; modules: Record<string, unknown>[] }>(
+  const result = await invokeFunction<{ path: Record<string, unknown>; modules: Record<string, unknown>[] }>(
     'curriculum-generate',
     params
   );
+  void trackActivationEvent('learning_path_created', String(result.path.id ?? 'path'), { languageCode: params.languageCode, moduleCount: result.modules.length });
+  return result;
+}
+
+export async function markOnboardingCompleted() {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  throwOnError(userError);
+  const userId = userData.user?.id;
+  if (!userId) throw new Error('Not authenticated');
+
+  const { error } = await supabase.from('profiles').update({ onboarding_completed: true }).eq('id', userId);
+  throwOnError(error);
 }
 
 export async function fetchActiveCurriculum(languageCode: LanguageCode) {
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  throwOnError(userError);
   const userId = userData.user?.id;
   if (!userId) return null;
 
-  const { data: lang } = await supabase
+  const langRes = await supabase
     .from('languages')
     .select('id')
     .eq('code', languageCode)
     .maybeSingle();
+  throwOnError(langRes.error);
+  const lang = langRes.data;
   if (!lang) return null;
 
-  const { data: path } = await supabase
+  const pathRes = await supabase
     .from('learning_paths')
     .select('*')
     .eq('user_id', userId)
     .eq('language_id', lang.id)
     .eq('is_active', true)
     .maybeSingle();
+  throwOnError(pathRes.error);
+  const path = pathRes.data;
 
   if (!path) return null;
 
-  const { data: modules } = await supabase
+  const modulesRes = await supabase
     .from('learning_modules')
     .select('*, lessons(*, user_lesson_progress(*))')
     .eq('path_id', path.id)
     .order('order_index', { ascending: true });
+  throwOnError(modulesRes.error);
 
-  return { path, modules: modules ?? [] };
+  return { path, modules: modulesRes.data ?? [] };
 }
 
 export async function loadOrGenerateLesson(lessonId: string) {
@@ -205,28 +255,32 @@ export async function completeLesson(lessonId: string, score: number, xpEarned: 
     p_minutes_practiced: 10,
   });
   if (error) throw error;
+  void trackActivationEvent('first_lesson_completed', 'milestone', { lessonId, score, xpEarned });
   return data;
 }
 
 export async function sendAiTutorMessage(params: {
   conversationId?: string;
   languageCode: LanguageCode;
+  learningField?: LearningField;
   mode: TeachingMode;
   message: string;
 }) {
-  return invokeFunction<{
+  const result = await invokeFunction<{
     conversationId: string;
     reply: AiTutorReply;
     studentContext?: { level: string; weakAreasCount: number; dueVocabCount: number };
     provider: string;
   }>('ai-tutor', params);
+  void trackActivationEvent('first_ai_tutor_interaction', 'milestone', { languageCode: params.languageCode, mode: params.mode, provider: result.provider });
+  return result;
 }
 
 export async function fetchDueVocabulary(languageCode: LanguageCode) {
-  const { data: sessionData } = await supabase.auth.getSession();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  throwOnError(sessionError);
   const token = sessionData.session?.access_token;
-  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56421';
-  const res = await fetch(`${baseUrl}/functions/v1/vocabulary-review?languageCode=${encodeURIComponent(languageCode)}`, {
+  const res = await fetch(`${supabaseUrl}/functions/v1/vocabulary-review?languageCode=${encodeURIComponent(languageCode)}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
@@ -241,7 +295,7 @@ export async function submitVocabularyReview(params: {
   mode: 'recognition' | 'recall' | 'contextual' | 'sentence_construction';
   userResponse?: string;
 }) {
-  return invokeFunction<{
+  const result = await invokeFunction<{
     vocabularyId: string;
     previousState: string;
     newState: string;
@@ -249,6 +303,8 @@ export async function submitVocabularyReview(params: {
     stabilityDays: number;
     nextReviewAt: string;
   }>('vocabulary-review', params);
+  void trackActivationEvent('first_vocabulary_review', 'milestone', { vocabularyId: params.vocabularyId, rating: params.rating, mode: params.mode });
+  return result;
 }
 
 export async function submitWritingEvaluation(params: {
@@ -265,14 +321,16 @@ export async function submitSpeakingEvaluation(params: {
   prompt: string;
   transcriptHint?: string;
 }) {
-  return invokeFunction<{ sessionId: string; evaluation: SpeakingEvaluation }>('speaking-evaluate', params);
+  const result = await invokeFunction<{ sessionId: string; evaluation: SpeakingEvaluation }>('speaking-evaluate', params);
+  void trackActivationEvent('first_speech_exercise', 'milestone', { sessionId: result.sessionId, languageCode: params.languageCode });
+  return result;
 }
 
 export async function fetchRecommendationsAndContext(languageCode: LanguageCode) {
-  const { data: sessionData } = await supabase.auth.getSession();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  throwOnError(sessionError);
   const token = sessionData.session?.access_token;
-  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56421';
-  const res = await fetch(`${baseUrl}/functions/v1/recommendations-sync?languageCode=${encodeURIComponent(languageCode)}`, {
+  const res = await fetch(`${supabaseUrl}/functions/v1/recommendations-sync?languageCode=${encodeURIComponent(languageCode)}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
@@ -293,22 +351,36 @@ export async function fetchRecommendationsAndContext(languageCode: LanguageCode)
   }>;
 }
 
-export async function fetchCatalogCurriculum(languageCode: LanguageCode) {
-  const { data: lang } = await supabase.from('languages').select('id').eq('code', languageCode).maybeSingle();
+export async function fetchCatalogCurriculum(languageCode: LanguageCode, learningField: LearningField = 'general') {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  throwOnError(userError);
+  const userId = userData.user?.id;
+  const langRes = await supabase.from('languages').select('id').eq('code', languageCode).maybeSingle();
+  throwOnError(langRes.error);
+  const lang = langRes.data;
   if (!lang) return [];
 
-  const [{ data: units }, { data: lessons }, { data: prereqs }, { data: progress }] = await Promise.all([
-    supabase.from('curriculum_units').select('*').eq('language_id', lang.id).order('order_index'),
+  const [unitsRes, lessonsRes, prereqsRes, progressRes] = await Promise.all([
+    supabase.from('curriculum_units').select('*').eq('language_id', lang.id).eq('learning_field_code', learningField).order('order_index'),
     supabase
       .from('lessons')
       .select('*')
       .eq('language_id', lang.id)
+      .eq('learning_field_code', learningField)
       .eq('is_catalog_template', true)
       .eq('is_published', true)
       .order('order_index'),
     supabase.from('lesson_prerequisites').select('*'),
-    supabase.from('user_lesson_progress').select('lesson_id, status, score'),
+    userId
+      ? supabase.from('user_lesson_progress').select('lesson_id, status, score').eq('user_id', userId)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+
+  [unitsRes, lessonsRes, prereqsRes, progressRes].forEach((result) => throwOnError(result.error));
+  const units = unitsRes.data;
+  const lessons = lessonsRes.data;
+  const prereqs = prereqsRes.data;
+  const progress = progressRes.data;
 
   const progressMap = new Map(
     (progress ?? []).map((p) => [p.lesson_id, { status: p.status, score: Number(p.score ?? 0) }])
@@ -347,18 +419,20 @@ export async function fetchCatalogCurriculum(languageCode: LanguageCode) {
 }
 
 export async function fetchProgressOverview() {
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  throwOnError(userError);
   const userId = userData.user?.id;
   if (!userId) return null;
 
   const [
-    { data: streak },
-    { data: weakAreas },
-    { data: vocab },
-    { data: lessonsDone },
-    { data: placements },
-    { data: skillMastery },
-    { data: achievements },
+    streakRes,
+    weakAreasRes,
+    vocabRes,
+    lessonsDoneRes,
+    placementsRes,
+    skillMasteryRes,
+    achievementsRes,
+    mistakesRes,
   ] = await Promise.all([
     supabase.from('learning_streaks').select('*').eq('user_id', userId).maybeSingle(),
     supabase
@@ -372,15 +446,43 @@ export async function fetchProgressOverview() {
     supabase.from('placement_tests').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(3),
     supabase.from('skill_mastery').select('*').eq('user_id', userId).eq('objective_key', 'overall'),
     supabase.from('user_achievements').select('*, achievements(*)').eq('user_id', userId),
+    supabase.from('student_mistakes').select('id, topic_key, mistake_type, occurrence_count, last_observed_at, review_status, provider').eq('user_id', userId).eq('resolved', false).order('occurrence_count', { ascending: false }).limit(10),
   ]);
 
+  [streakRes, weakAreasRes, vocabRes, lessonsDoneRes, placementsRes, skillMasteryRes, achievementsRes, mistakesRes].forEach((result) =>
+    throwOnError(result.error)
+  );
+
   return {
-    streak,
-    weakAreas: weakAreas ?? [],
-    vocabulary: vocab ?? [],
-    completedLessonsCount: lessonsDone?.length ?? 0,
-    recentPlacements: placements ?? [],
-    skillMastery: skillMastery ?? [],
-    achievements: achievements ?? [],
+    streak: streakRes.data,
+    weakAreas: weakAreasRes.data ?? [],
+    vocabulary: vocabRes.data ?? [],
+    completedLessonsCount: lessonsDoneRes.data?.length ?? 0,
+    recentPlacements: placementsRes.data ?? [],
+    skillMastery: skillMasteryRes.data ?? [],
+    achievements: achievementsRes.data ?? [],
+    mistakes: mistakesRes.data ?? [],
   };
+}
+
+export async function fetchLeaderboard(limit = 10) {
+  const { data, error } = await supabase.rpc('get_learning_leaderboard', { p_limit: limit });
+  throwOnError(error);
+  return (data ?? []) as {
+    rank: number;
+    learner_name: string;
+    total_xp: number;
+    current_streak: number;
+    is_you: boolean;
+  }[];
+}
+
+export async function saveStudyPlan(params: { languageCode: LanguageCode; objective: string; dailyMinutes: number; studyDays: number; weeks: number; plan: Record<string, unknown>; plannedMinutes: number }) {
+  const { data: language, error: languageError } = await supabase.from('languages').select('id').eq('code', params.languageCode).single();
+  throwOnError(languageError);
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user || !language) throw new Error('Not authenticated or language unavailable');
+  const { data, error } = await supabase.from('user_study_plans').upsert({ user_id: userData.user.id, language_id: language.id, objective: params.objective, daily_minutes: params.dailyMinutes, study_days: params.studyDays, weeks: params.weeks, planned_minutes: params.plannedMinutes, plan_json: params.plan }, { onConflict: 'user_id,language_id' }).select().single();
+  throwOnError(error);
+  return data;
 }

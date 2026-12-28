@@ -6,9 +6,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, Card, Input, Screen } from '../../src/components/ui';
 import { supabase } from '../../src/lib/supabase';
+import { trackActivationEvent } from '../../src/lib/activation';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { useAppStore } from '../../src/store/appStore';
 import { SPACING } from '../../src/theme/tokens';
+import { LangoMascot } from '../../src/components/illustrations';
 
 const RegisterSchema = z.object({
   displayName: z.string().min(2, 'Name must be at least 2 characters'),
@@ -51,14 +53,19 @@ export default function RegisterScreen() {
       return;
     }
     if (data.session) {
+      void trackActivationEvent('registration_completed', 'milestone', { interfaceLocale });
       router.replace('/onboarding/language');
     } else {
-      setInfoMessage('Check your email to confirm your account, then sign in.');
+      setInfoMessage('Account created. Check your email to confirm, then sign in to continue. If you do not see it, check spam or use password recovery.');
     }
   };
 
   return (
     <Screen>
+      <View style={[styles.hero, { backgroundColor: colors.primarySoft }]}>
+        <View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>STEP INTO YOUR STORY</Text><Text style={[styles.heroCopy, { color: colors.text }]}>Let’s build your first streak.</Text></View>
+        <LangoMascot mood="celebrate" size={82} />
+      </View>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>Create your account</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
@@ -122,6 +129,10 @@ export default function RegisterScreen() {
           <Text style={{ color: colors.success, fontSize: 13 }}>{infoMessage}</Text>
         ) : null}
 
+        {infoMessage ? (
+          <Button title="Go to Sign In" variant="outline" onPress={() => router.replace('/(auth)/login')} />
+        ) : null}
+
         <Button
           testID="register-submit-btn"
           title="Create Account"
@@ -134,6 +145,9 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  hero: { borderRadius: 24, padding: SPACING.md, flexDirection: 'row', alignItems: 'center' },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  heroCopy: { fontSize: 20, fontWeight: '900' },
   header: { gap: 4, marginTop: SPACING.md },
   title: { fontSize: 26, fontWeight: '800' },
   subtitle: { fontSize: 14 },

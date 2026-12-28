@@ -10,6 +10,7 @@ const RequestSchema = z.object({
   goalSlug: z.string().min(2).max(64).optional(),
   currentLevel: z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']).optional(),
   dailyMinutes: z.number().int().min(5).max(120).optional(),
+  learningField: z.enum(['general','business','medical','software','cybersecurity','legal','finance','tourism','aviation','engineering','academic','hospitality']).optional(),
   weaknesses: z.array(z.string()).max(6).optional(),
 });
 
@@ -50,13 +51,14 @@ Deno.serve(async (req) => {
 
     const { data: langProfile } = await auth.serviceClient
       .from('user_language_profiles')
-      .select('current_level_code, daily_target_minutes')
+      .select('current_level_code, daily_target_minutes, learning_field_code')
       .eq('user_id', auth.user.id)
       .eq('language_id', lang.id)
       .maybeSingle();
 
     const currentLevel = parsed.data.currentLevel ?? langProfile?.current_level_code ?? 'A1';
     const dailyMinutes = parsed.data.dailyMinutes ?? langProfile?.daily_target_minutes ?? 15;
+    const learningField = parsed.data.learningField ?? langProfile?.learning_field_code ?? 'general';
 
     const { data: weakRows } = await auth.serviceClient
       .from('user_weak_areas')
@@ -81,6 +83,7 @@ Deno.serve(async (req) => {
         currentLevel,
         goalTitle,
         dailyMinutes,
+        learningField,
         weaknesses,
       }),
       payload: {
@@ -89,6 +92,7 @@ Deno.serve(async (req) => {
         currentLevel,
         goalTitle,
         dailyMinutes,
+        learningField,
         weaknesses,
       },
     });
@@ -151,6 +155,7 @@ Deno.serve(async (req) => {
         estimated_minutes: l.estimatedMinutes,
         order_index: lIdx,
         is_ai_generated: true,
+          learning_field_code: learningField,
       }));
 
       const { data: lessonRows } = await auth.serviceClient

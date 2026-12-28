@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Speech from 'expo-speech';
+import { Ionicons } from '@expo/vector-icons';
 import {
   Badge,
   Button,
@@ -15,9 +17,11 @@ import {
 import { fetchDueVocabulary, submitVocabularyReview } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
+import { LangoMascot } from '../../src/components/illustrations';
 import { RADII, SPACING } from '../../src/theme/tokens';
 
 export default function VocabularyPracticeScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const activeLanguageCode = useAppStore((s) => s.activeLanguageCode);
@@ -29,6 +33,7 @@ export default function VocabularyPracticeScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sessionComplete, setSessionComplete] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['due_vocabulary', activeLanguageCode],
@@ -67,7 +72,9 @@ export default function VocabularyPracticeScreen() {
       setLastResult(`State: ${res.previousState} → ${res.newState} (next review in ${res.stabilityDays}d)`);
       setRevealed(false);
       setRecallInput('');
-      setIndex((i) => i + 1);
+      const isLastCard = index >= cards.length - 1;
+      if (isLastCard) setSessionComplete(true);
+      else setIndex((i) => i + 1);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['due_vocabulary'] }),
         queryClient.invalidateQueries({ queryKey: ['progress_overview'] }),
@@ -82,10 +89,26 @@ export default function VocabularyPracticeScreen() {
 
   return (
     <Screen>
-      <View style={styles.rowBetween}>
-        <Text style={[styles.title, { color: colors.text }]}>Vocabulary SRS</Text>
-        <Badge label={`${index + 1} / ${cards.length}`} />
+      {sessionComplete ? (
+        <>
+          <Text style={[styles.title, { color: colors.text }]}>Review complete</Text>
+          <Card>
+            <Text style={[styles.completeTitle, { color: colors.text }]}>Nice work — your memory is getting stronger.</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
+              You reviewed {cards.length} vocabulary {cards.length === 1 ? 'card' : 'cards'} and your next intervals are now scheduled.
+            </Text>
+            {lastResult ? <Badge label={lastResult} tone="success" /> : null}
+            <Button title="Back to learning" onPress={() => router.replace('/(tabs)/home')} />
+            <Button title="View progress" variant="outline" onPress={() => router.replace('/(tabs)/progress')} />
+          </Card>
+        </>
+      ) : (
+        <>
+      <View style={[styles.practiceHero, { backgroundColor: colors.primarySoft }]}>
+        <View style={{ flex: 1, gap: 4 }}><Text style={[styles.eyebrow, { color: colors.primary }]}>WORD GARDEN</Text><Text style={[styles.title, { color: colors.text }]}>Grow your vocabulary</Text><Text style={{ color: colors.textSecondary }}>Small reviews, strong memory.</Text></View>
+        <LangoMascot mood="teach" size={82} />
       </View>
+      <View style={styles.rowBetween}><View style={styles.sessionLabel}><Ionicons name="leaf" size={17} color={colors.primary} /><Text style={{ color: colors.textSecondary, fontWeight: '700' }}>Today&apos;s review</Text></View><Badge label={`${index + 1} / ${cards.length}`} /></View>
 
       <View style={styles.modeRow}>
         {(['recognition', 'recall'] as const).map((m) => (
@@ -109,7 +132,7 @@ export default function VocabularyPracticeScreen() {
 
       {lastResult ? <Badge label={lastResult} tone="success" /> : null}
 
-      <Card>
+      <View style={[styles.wordCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.rowBetween}>
           <Badge label={`${String(vocab.level_code)} • ${srsState.toUpperCase()}`} tone="neutral" />
           <Pressable onPress={() => Speech.speak(String(vocab.term))}>
@@ -163,15 +186,22 @@ export default function VocabularyPracticeScreen() {
             <Button title="Easy" variant="secondary" loading={submitting} onPress={() => handleRate(4)} />
           </View>
         ) : null}
-      </Card>
+      </View>
 
       {errorMsg ? <Text style={{ color: colors.danger }}>{errorMsg}</Text> : null}
+        </>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  practiceHero: { borderRadius: RADII.lg, padding: SPACING.md, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
+  sessionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wordCard: { borderRadius: RADII.lg, borderWidth: 1, padding: SPACING.md, gap: SPACING.md },
   title: { fontSize: 22, fontWeight: '800' },
+  completeTitle: { fontSize: 20, fontWeight: '800' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   modeRow: { flexDirection: 'row', gap: SPACING.sm },
   pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADII.full, borderWidth: 1 },

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { createClient } from '@supabase/supabase-js';
+
+const url = process.env.SUPABASE_URL ?? 'http://127.0.0.1:56421';
+const anon = process.env.SUPABASE_ANON_KEY ?? 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
+const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const key = process.env.SUPABASE_ANON_KEY ?? (await (await fetch(`${url}/auth/v1/settings`)).json()).external?.anon_key;
+const anonKey = key || anon;
+const admin = service ? createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+const client = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const email = `activation_${Date.now()}@langlearn.local`;
+const { data: signUp, error: signUpError } = await client.auth.signUp({ email, password: 'StrongPassword123!', options: { data: { display_name: 'Activation Learner' } } });
+assert.ifError(signUpError);
+assert.ok(signUp.session);
+const first = await client.rpc('record_activation_event', { p_event_name: 'premium_screen_viewed', p_event_key: 'milestone', p_metadata: { source: 'cycle003-test' } });
+assert.ifError(first.error); assert.equal(first.data, true);
+const duplicate = await client.rpc('record_activation_event', { p_event_name: 'premium_screen_viewed', p_event_key: 'milestone', p_metadata: { source: 'duplicate' } });
+assert.ifError(duplicate.error); assert.equal(duplicate.data, false);
+const { data: rows, error: readError } = await client.from('activation_events').select('event_name, metadata_json');
+assert.ifError(readError); assert.deepEqual(rows, [{ event_name: 'premium_screen_viewed', metadata_json: { source: 'cycle003-test' } }]);
+if (admin) await admin.auth.admin.deleteUser(signUp.user.id);
+console.log('CYCLE003 ACTIVATION PASSED: idempotency, own-row RLS and metadata persistence.');

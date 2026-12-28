@@ -16,6 +16,7 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('react-native-safe-area-context', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
   return {
     SafeAreaView: View,
@@ -59,11 +60,26 @@ describe('LangLearn Mobile UI & Navigation', () => {
       </ThemeProvider>
     );
 
-    fireEvent.press(getByTestId('login-submit-btn'));
+    await fireEvent.press(getByTestId('login-submit-btn'));
 
     await waitFor(() => {
       expect(getByText('Enter a valid email address')).toBeTruthy();
       expect(getByText('Password must be at least 6 characters')).toBeTruthy();
     });
+  });
+
+  test('resetSessionState clears learner-specific state after sign out', () => {
+    useAppStore.getState().setActiveLanguageCode('de');
+    useAppStore.getState().setLearningField('medical');
+    useAppStore.getState().setDailyGoalMinutes(45);
+    useAppStore.getState().setEstimatedLevel('B2');
+
+    useAppStore.getState().resetSessionState();
+
+    const state = useAppStore.getState();
+    expect(state.activeLanguageCode).toBe('en');
+    expect(state.learningField).toBe('general');
+    expect(state.dailyGoalMinutes).toBe(15);
+    expect(state.estimatedLevel).toBe('A1');
   });
 });

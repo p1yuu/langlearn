@@ -6,3 +6,4 @@ export * from './srs';
 export * from './grading';
 export * from './content-validator';
 export * from './curriculum-v1-2';
+export * from './learning-intelligence';

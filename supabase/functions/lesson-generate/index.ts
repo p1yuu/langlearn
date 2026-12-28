@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
 
     const { data: lesson, error: lessonErr } = await auth.serviceClient
       .from('lessons')
-      .select('id, user_id, language_id, level_code, lesson_type, title, objective, is_catalog_template, is_published, languages(code, name)')
+      .select('id, user_id, language_id, level_code, lesson_type, title, objective, learning_field_code, is_catalog_template, is_published, languages(code, name)')
       .eq('id', parsed.data.lessonId)
       .single();
 
@@ -48,7 +48,10 @@ Deno.serve(async (req) => {
         .order('order_index'),
     ]);
 
-    if (existingContents?.length && existingExercises?.length) {
+    const hasContents = Boolean(existingContents?.length);
+    const hasExercises = Boolean(existingExercises?.length);
+
+    if (hasContents && hasExercises) {
       return jsonResponse({
         lesson,
         contents: existingContents,
@@ -74,6 +77,7 @@ Deno.serve(async (req) => {
         lessonType: lesson.lesson_type,
         lessonTitle: lesson.title,
         lessonObjective: lesson.objective,
+        learningField: lesson.learning_field_code ?? 'general',
       }),
       payload: {
         languageCode,
@@ -82,26 +86,28 @@ Deno.serve(async (req) => {
         lessonType: lesson.lesson_type,
         lessonTitle: lesson.title,
         lessonObjective: lesson.objective,
+        learningField: lesson.learning_field_code ?? 'general',
       },
     });
 
     const generated = aiResult.data;
 
-    const contentRows = generated.contents.map((c, idx) => ({
-      lesson_id: lesson.id,
-      content_type: c.contentType,
-      title: c.title,
-      body: c.body,
-      translation: c.translation ?? null,
-      order_index: idx,
-    }));
-    const { data: insertedContents } = await auth.serviceClient
-      .from('lesson_content')
-      .insert(contentRows)
-      .select('*');
+    const insertedContents = hasContents
+      ? existingContents
+      : (await auth.serviceClient
+        .from('lesson_content')
+        .insert(generated.contents.map((c, idx) => ({
+          lesson_id: lesson.id,
+          content_type: c.contentType,
+          title: c.title,
+          body: c.body,
+          translation: c.translation ?? null,
+          order_index: idx,
+        })))
+        .select('*')).data;
 
-    const insertedExercises = [];
-    for (let idx = 0; idx < generated.exercises.length; idx++) {
+    const insertedExercises = hasExercises ? existingExercises : [];
+    if (!hasExercises) for (let idx = 0; idx < generated.exercises.length; idx++) {
       const ex = generated.exercises[idx];
       const { data: exRow } = await auth.serviceClient
         .from('exercises')

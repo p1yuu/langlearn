@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { createClient } from '@supabase/supabase-js';
+
+const url = 'http://127.0.0.1:56421';
+const anon = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
+const service = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
+const admin = createClient(url, service, { auth: { persistSession: false } });
+const client = createClient(url, anon, { auth: { persistSession: false } });
+const { data: signUp, error } = await client.auth.signUp({ email: `ollama_${Date.now()}@langlearn.local`, password: 'StrongPassword123!', options: { data: { display_name: 'Ollama Learner' } } });
+assert.ifError(error);
+const started = Date.now();
+const response = await fetch(`${url}/functions/v1/ai-tutor`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${signUp.session.access_token}` }, body: JSON.stringify({ languageCode: 'en', mode: 'grammar_help', message: 'Correct this sentence and explain the vocabulary: She go to work every day.' }) });
+const json = await response.json();
+const latencyMs = Date.now() - started;
+assert.equal(response.status, 200, JSON.stringify(json));
+assert.equal(json.provider, 'ollama');
+assert.ok(json.reply?.reply);
+assert.ok(json.conversationId);
+const usage = await fetch(`${url}/functions/v1/account-usage`, { headers: { apikey: anon, Authorization: `Bearer ${signUp.session.access_token}` } });
+assert.equal(usage.status, 200);
+await admin.auth.admin.deleteUser(signUp.user.id);
+console.log(JSON.stringify({ provider: json.provider, model: json.model, latencyMs, conversationId: json.conversationId, replyLength: json.reply.reply.length, usageStatus: usage.status }));

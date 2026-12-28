@@ -29,6 +29,16 @@ An AI-powered, multilingual language-learning platform built with **React Native
    > Local API URL: `http://127.0.0.1:56421` (configured in `supabase/config.jsonc` to avoid default port collisions).
 
 3. **Serve Edge Functions (Mock AI Mode — no external API key required)**
+
+### Reproducible local release
+
+The local release workflow is intentionally explicit and local-only:
+
+```bash
+npm run release:local
+```
+
+It resets the disposable local Supabase database, synchronizes the original curriculum, records content validation, and runs the V1.2 scenario suite. The optional local model provider uses `AI_PROVIDER=ollama`, `AI_MODEL=qwen3:1.7b`, and `OLLAMA_BASE_URL=http://host.docker.internal:11434`; mock mode remains the deterministic default.
    ```bash
    npx supabase functions serve --no-verify-jwt --env-file .env.example
    ```
@@ -40,6 +50,7 @@ An AI-powered, multilingual language-learning platform built with **React Native
    npm run web
    npm run android
    npm run ios
+   npm run export:android
    ```
 
 ## Verification & Test Commands

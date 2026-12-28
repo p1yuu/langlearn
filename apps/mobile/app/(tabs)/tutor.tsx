@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import type { AiTutorReply, TeachingMode } from '@langlearn/shared';
 import { Badge, Button, Card, Input, Screen } from '../../src/components/ui';
-import { sendAiTutorMessage } from '../../src/lib/api';
+import { fetchProfileBundle, sendAiTutorMessage } from '../../src/lib/api';
 import { useAppStore } from '../../src/store/appStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { RADII, SPACING } from '../../src/theme/tokens';
+import { LangoMascot } from '../../src/components/illustrations';
 
 interface ChatTurn {
   id: string;
@@ -26,7 +28,12 @@ const MODES: { id: TeachingMode; label: string }[] = [
 
 export default function TutorScreen() {
   const { colors } = useTheme();
-  const { activeLanguageCode, activeConversationId, setActiveConversationId } = useAppStore();
+  const { activeLanguageCode, learningField, setLearningField, activeConversationId, setActiveConversationId } = useAppStore();
+  const profileQuery = useQuery({ queryKey: ['profile_bundle'], queryFn: fetchProfileBundle });
+  useEffect(() => {
+    const persistedField = profileQuery.data?.activeLanguageProfile?.learning_field_code;
+    if (persistedField) setLearningField(persistedField as typeof learningField);
+  }, [profileQuery.data, setLearningField]);
   const [mode, setMode] = useState<TeachingMode>('explain');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -54,6 +61,7 @@ export default function TutorScreen() {
       const res = await sendAiTutorMessage({
         conversationId: activeConversationId ?? undefined,
         languageCode: activeLanguageCode,
+        learningField,
         mode,
         message: trimmed,
       });
@@ -82,11 +90,11 @@ export default function TutorScreen() {
   return (
     <Screen scroll={false} style={styles.container}>
       <View style={[styles.tutorHeader, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
-        <Image source={require('../../assets/tutor-lyra.webp')} style={styles.avatar} />
+        <LangoMascot mood="teach" size={58} />
         <View style={{ flex: 1 }}>
-          <Text style={[styles.tutorName, { color: colors.text }]}>Lyra • AI Teacher 2.0</Text>
+          <Text style={[styles.tutorName, { color: colors.text }]}>Lango • AI Teacher 2.0</Text>
           <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-            {contextInfo ?? `Adapted to your ${activeLanguageCode.toUpperCase()} proficiency`}
+            {contextInfo ?? `Adapted to ${learningField === 'general' ? 'General English' : `${learningField} English`} • ${activeLanguageCode.toUpperCase()} proficiency`}
           </Text>
         </View>
       </View>
